@@ -1,0 +1,45 @@
+# Payment App: Design
+
+## Overview
+A REST API for money transfer between user. Users register, open accounts in supported currencies, 
+deposit money and send transfers to other users by phone number.
+
+## Functional requirements
+- A user can register with name, email, phone number, password and optionally the currency of their first account. If 
+  no currency is given, the first account is created in the default currency (configurable)
+- A user can log in and receives a JWT
+- A user can open further accounts in other supported currencies, at most one per currency
+- A user can see their accounts and balances
+- A user can deposit money into their own account (simulated)
+- A user can send a transfer to another user by phone number and currency, with an optional title
+- A user can see their transfer history (sent and received), paginated, newest first
+- A user can change the daily limit of each of their accounts
+- A user can close an account if its balance is 0
+
+## Business rules
+- Only regular users; no admin role
+- Accounts are never deleted, their status is ACTIVE or CLOSED
+- A closed account cannot send or receive deposits or receive deposits
+- Supported currencies: PLN, EUR, USD, GBP, CHF, JPY (configurable)
+- Minimum amount: the smallest unit of the currency (ISO 4217); amounts with more decimal places are rejected
+- Transfers only between different users, in the same currency; no currency exchange
+- The receiver is found by phone number and currency
+- Users can only use their own accounts 
+- Daily limit per account for outgoing transfers; default and maximum per currency (configurable)
+- The day resets at midnight in a configured time zone (Europe/Warsaw); timestamps are stored in UTC
+- No limit on the number of transfers per day and no maximum per transfer (the total is limited by the daily limit)
+- No limits on deposits (technical validation only)
+- Transfer title: optional, max. 140 characters
+- Sender and receiver see each other's name and phone number
+- Password: 8-72 characters, no composition rules
+- Transfers are synchronous: either completed or rejected (rejected transfers are not stored)
+
+## Out of scope
+- Admin features, KYC, address, AML checks
+- Changing email, phone number or name
+- Email/SMS verification
+
+## Possible extensions
+- Transfers between own accounts with currency exchange (exchange rates from an external API)
+- Publishing TransferCompleted events to Kafka via the transactional outbox
+- Changing profile data with verification and re-authentication
