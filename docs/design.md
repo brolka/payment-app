@@ -1,7 +1,7 @@
 # Payment App: Design
 
 ## Overview
-A REST API for money transfer between user. Users register, open accounts in supported currencies, 
+A REST API for money transfers between users. Users register, open accounts in supported currencies, 
 deposit money and send transfers to other users by phone number.
 
 ## Functional requirements
@@ -43,3 +43,13 @@ deposit money and send transfers to other users by phone number.
 - Transfers between own accounts with currency exchange (exchange rates from an external API)
 - Publishing TransferCompleted events to Kafka via the transactional outbox
 - Changing profile data with verification and re-authentication
+
+## Non-functional requirements
+- **Consistency**: a balance can never be negative; a transfer debits the sender and credits the receiver in one 
+  database transaction
+- **Concurrency**: concurrent transfers from the same account must not exceed the balance or the daily limit (pessimistic locking)
+- **Idempotency**: a transfer or deposit sent twice with the same Idempotency-Key is executed only once
+- **Money precision**: amounts use BigDecimal in Java and NUMERIC in the database
+- **Security**: passwords hashed with BCrypt; stateless authentication with JWT; users can only access their own accounts
+- **Auditability**: transfers and accounts are never deleted
+- **Testability**: integrations tests run against a real PostgreSQL (Testcontainers)
