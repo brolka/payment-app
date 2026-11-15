@@ -29,7 +29,7 @@ deposit money and send transfers to other users by phone number.
 - The day resets at midnight in a configured time zone (Europe/Warsaw); timestamps are stored in UTC
 - No limit on the number of transfers per day and no maximum per transfer (the total is limited by the daily limit)
 - No limits on deposits (technical validation only)
-- Transfer title: optional, max. 140 characters
+- Transfer title: optional, max. 35 characters
 - Sender and receiver see each other's name and phone number
 - Password: 8-72 characters, no composition rules
 - Transfers are synchronous: either completed or rejected (rejected transfers are not stored)
@@ -53,3 +53,72 @@ deposit money and send transfers to other users by phone number.
 - **Security**: passwords hashed with BCrypt; stateless authentication with JWT; users can only access their own accounts
 - **Auditability**: transfers and accounts are never deleted
 - **Testability**: integrations tests run against a real PostgreSQL (Testcontainers)
+
+## Data model
+
+### Relationships
+- A user can have many accounts (one per currency)
+- A currency is used by many accounts and transfers
+- A transfer has one sender account and one receiver account
+- An account has many deposits
+
+### Tables
+```sql
+CREATE TABLE users ( 
+  id                   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  first_name           VARCHAR(50) NOT NULL,
+  last_name            VARCHAR(50) NOT NULL,
+  email                VARCHAR(255) NOT NULL UNIQUE,
+  phone_number         VARCHAR(16) NOT NULL UNIQUE,
+  password_hash        VARCHAR(100) NOT NULL,
+  created_at           TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE currencies (
+  code                 CHAR(3) PRIMARY KEY,
+  fraction_digits      SMALLINT NOT NULL CHECK (fraction_digits BETWEEN 0 AND 4),
+  default_daily_limit  NUMERIC(19,4) NOT NULL CHECK (default_daily_limit > 0),
+  max_daily_limit      NUMERIC(19,4) NOT NULL,
+  CHECK (max_daily_limit >= default_daily_limit)
+);
+
+CREATE TABLE accounts (
+  id                   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  account_number       VARCHAR(24) NOT NULL UNIQUE,
+  status               VARCHAR(20) NOT NULL CHECK (status IN ('ACTIVE', 'CLOSED')),
+  balance              NUMERIC(19,4) NOT NULL DEFAULT 0 CHECK (balance >= 0),
+  daily_limit          NUMERIC(19,4) NOT NULL CHECK (daily_limit > 0),
+  user_id              BIGINT NOT NULL REFERENCES users(id),
+  currency             CHAR(3) NOT NULL REFERENCES currencies(code),
+  created_at           TIMESTAMPTZ NOT NULL,
+  UNIQUE (user_id, currency)
+);
+
+CREATE TABLE transfers (
+  id                   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  sender_account_id    BIGINT NOT NULL REFERENCES accounts(id),
+  receiver_account_id  BIGINT NOT NULL REFERENCES accounts(id),
+  amount               NUMERIC(19,4) NOT NULL CHECK (amount > 0),
+  currency             CHAR(3) NOT NULL REFERENCES currencies(code),
+  title                VARCHAR(35),
+  idempotency_key      VARCHAR(100) NOT NULL,
+  created_at           TIMESTAMPTZ NOT NULL,
+  CHECK (sender_account_id <> receiver_account_id),
+  UNIQUE (sender_account_id, idempotency_key)
+);
+  
+CREATE TABLE deposits (
+  id                   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  account_id           BIGINT NOT NULL REFERENCES accounts(id),
+  amount               NUMERIC(19,4) NOT NULL CHECK (amount > 0),
+  idempotency_key      VARCHAR(100) NOT NULL,
+  created_at           TIMESTAMPTZ NOT NULL,
+  UNIQUE (account_id, idempotency_key)
+);
+
+CREATE INDEX idx_transfers_sender_created ON transfers (sender_account_id, created_at);
+CREATE INDEX idx_transfers_receiver_created ON transfers (receiver_account_id, created_at);
+```
+
+
+  
