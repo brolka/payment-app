@@ -12,16 +12,17 @@ deposit money and send transfers to other users by phone number.
 - A user can see their accounts and balances
 - A user can deposit money into their own account (simulated)
 - A user can send a transfer to another user by phone number and currency, with an optional title
-- A user can see their transfer history (sent and received), paginated, newest first
+- A user can see their transfer history (sent and received), paginated, ordered by created_at DESC, id DESC
 - A user can change the daily limit of each of their accounts
 - A user can close an account if its balance is 0
 
 ## Business rules
 - Only regular users; no admin role
 - Accounts are never deleted, their status is ACTIVE or CLOSED
-- A closed account cannot send or receive deposits or receive deposits
+- A closed account cannot send or receive transfers, or receive deposits
 - Supported currencies: PLN, EUR, USD, GBP, CHF, JPY (configurable)
 - Minimum amount: the smallest unit of the currency (ISO 4217); amounts with more decimal places are rejected
+- Amounts are validated against the currency's fraction digits in the application before saving
 - Transfers only between different users, in the same currency; no currency exchange
 - The receiver is found by phone number and currency
 - Users can only use their own accounts 
@@ -43,16 +44,20 @@ deposit money and send transfers to other users by phone number.
 - Transfers between own accounts with currency exchange (exchange rates from an external API)
 - Publishing TransferCompleted events to Kafka via the transactional outbox
 - Changing profile data with verification and re-authentication
+- Changing a currency's max_daily_limit is done by a Flyway migration that also lowers account limits above the new maximum. A future admin endpoint would lock the currency row
+  (SELECT... FOR UPDATE) so that limits changes and account updates are serialized
 
 ## Non-functional requirements
 - **Consistency**: a balance can never be negative; a transfer debits the sender and credits the receiver in one 
   database transaction
-- **Concurrency**: concurrent transfers from the same account must not exceed the balance or the daily limit (pessimistic locking)
+- **Concurrency**: concurrent transfers from the same account must not exceed the balance or the daily limit (pessimistic locking with locks taken in ascending account ID order)
 - **Idempotency**: a transfer or deposit sent twice with the same Idempotency-Key is executed only once
 - **Money precision**: amounts use BigDecimal in Java and NUMERIC in the database
 - **Security**: passwords hashed with BCrypt; stateless authentication with JWT; users can only access their own accounts
 - **Auditability**: transfers and accounts are never deleted
-- **Testability**: integrations tests run against a real PostgreSQL (Testcontainers)
+- **Testability**: integration tests run against a real PostgreSQL (Testcontainers)
+- **Time handling**: `created_at` is set by the application using `java.time.Clock`. Timestamps are stored as UTC Instants. Daily limits are calculated for the calendar day
+  in the Europe/Warsaw time zone
 
 ## Data model
 
@@ -91,20 +96,24 @@ CREATE TABLE accounts (
   user_id              BIGINT NOT NULL REFERENCES users(id),
   currency             CHAR(3) NOT NULL REFERENCES currencies(code),
   created_at           TIMESTAMPTZ NOT NULL,
+  UNIQUE (id, currency),
   UNIQUE (user_id, currency)
 );
 
 CREATE TABLE transfers (
   id                   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  sender_account_id    BIGINT NOT NULL REFERENCES accounts(id),
-  receiver_account_id  BIGINT NOT NULL REFERENCES accounts(id),
+  sender_account_id    BIGINT NOT NULL,
+  receiver_account_id  BIGINT NOT NULL,
   amount               NUMERIC(19,4) NOT NULL CHECK (amount > 0),
   currency             CHAR(3) NOT NULL REFERENCES currencies(code),
   title                VARCHAR(35),
   idempotency_key      VARCHAR(100) NOT NULL,
+  request_hash         CHAR(64) NOT NULL,
   created_at           TIMESTAMPTZ NOT NULL,
   CHECK (sender_account_id <> receiver_account_id),
-  UNIQUE (sender_account_id, idempotency_key)
+  UNIQUE (sender_account_id, idempotency_key),
+  FOREIGN KEY (sender_account_id, currency) REFERENCES accounts(id, currency),
+  FOREIGN KEY (receiver_account_id, currency) REFERENCES accounts(id, currency)
 );
   
 CREATE TABLE deposits (
@@ -112,6 +121,7 @@ CREATE TABLE deposits (
   account_id           BIGINT NOT NULL REFERENCES accounts(id),
   amount               NUMERIC(19,4) NOT NULL CHECK (amount > 0),
   idempotency_key      VARCHAR(100) NOT NULL,
+  request_hash         CHAR(64) NOT NULL,
   created_at           TIMESTAMPTZ NOT NULL,
   UNIQUE (account_id, idempotency_key)
 );
@@ -120,5 +130,26 @@ CREATE INDEX idx_transfers_sender_created ON transfers (sender_account_id, creat
 CREATE INDEX idx_transfers_receiver_created ON transfers (receiver_account_id, created_at);
 ```
 
+## API
 
-  
+| #  | Action             | Method | Path                               | Auth                  | Request                                                                | Response                                            | Status codes                      |
+|----|--------------------|--------|------------------------------------|-----------------------|------------------------------------------------------------------------|-----------------------------------------------------|-----------------------------------|
+| 1  | register           | POST   | /auth/register                     | public                | firstName, lastName, email, phoneNumber, password, currency (optional) | user + account                                      | 201, 400, 409, 422                |
+| 2  | login              | POST   | /auth/login                        | public                | email, password                                                        | JWT access token                                    | 200, 400, 401                     |
+| 3  | openAccount        | POST   | /accounts                          | JWT                   | currency                                                               | account                                             | 201, 400, 401, 409, 422           |
+| 4  | getAccounts        | GET    | /accounts                          | JWT                   | –                                                                      | list of accounts (with balances)                    | 200, 401                          |
+| 5  | deposit            | POST   | /accounts/{accountNumber}/deposits | JWT + Idempotency-Key | amount                                                                 | deposit                                             | 201, 400, 401, 404, 422           |
+| 6  | sendTransfer       | POST   | /transfers                         | JWT + Idempotency-Key | receiverPhone, currency, amount, title (optional)                      | transfer                                            | 201, 200, 400, 401, 404, 409, 422 |
+| 7  | getTransferHistory | GET    | /transfers?page=0&size=20          | JWT                   | – (query: page, size)                                                  | page of transfers (sent and received, newest first) | 200, 400, 401                     |
+| 8  | changeLimit        | PATCH  | /accounts/{accountNumber}          | JWT                   | dailyLimit (only)                                                      | account                                             | 200, 400, 401, 404, 422           |
+| 9  | closeAccount       | POST   | /accounts/{accountNumber}/close    | JWT                   | -                                                                      | account                                             | 200, 401, 404, 422                |
+
+- All endpoints except `/auth/**` require a JWT in the `Authorization: Bearer <token>` header
+- The user is always taken from the JWT (never from the request body)
+- Idempotency: the same Idempotency-Key with the same request returns the existing result (200), with different request: 409.
+  Keys are unique per operation type and account (per sender account for transfers, per account for deposits). Concurrent requests with the same Idempotency-Key are
+  serialized by account lock; the UNIQUE constraint is the final safeguard
+- Ownership: every endpoint with {accountNumber} loads the account by number and owner; an account that doesn't exist or belongs to another user returns 404
+- 409 means a conflict with existing data (email or phone number already registered, Idempotency-Key reused for a different request, account in this currency already exists); 
+  422 means a business rule is violated (insufficient funds, daily limit exceeded, closed account)
+- Any endpoint may return 500 or 503 on server errors
