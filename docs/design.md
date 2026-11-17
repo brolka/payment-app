@@ -153,3 +153,50 @@ CREATE INDEX idx_transfers_receiver_created ON transfers (receiver_account_id, c
 - 409 means a conflict with existing data (email or phone number already registered, Idempotency-Key reused for a different request, account in this currency already exists); 
   422 means a business rule is violated (insufficient funds, daily limit exceeded, closed account)
 - Any endpoint may return 500 or 503 on server errors
+
+## Decisions and trade-offs
+
+### Pessimistic locking for transfers
+- **Decision:** both accounts (sender and receiver) are locked with SELECT ... FOR UPDATE, in ascending account ID order.
+- **Alternatives:** optimistic locking with retry; atomic UPDATE with a condition.
+- **Why:** the daily limit needs the sum of today's transfers; with a lock on the sender's account, this check is safe without retry logic. A fixed lock order prevents deadlocks.
+
+### Balance column instead of a full ledger
+- **Decision:** the balance is stored as a column in `accounts`; the `transfers` and `deposits` tables keep the history.
+- **Alternatives:** a double-entry ledger (`ledger_entries`), with the balance calculated from the entries.
+- **Why:** the `transfers` and `deposits` tables store all the data needed for the history. The balance column is fast to read, and it's the row that gets locked. A full ledger would add a complete, self-checking audit trail; it's a possible extension.
+
+### Synchronous transfers instead of asynchronous processing with Kafka
+- **Decision:** a transfer is executed synchronously in one request: it is either completed or rejected.
+- **Alternatives:** asynchronous processing with Kafka and statuses (PENDING, COMPLETED, FAILED).
+- **Why:** sender and receiver are in the same database, so one ACID transaction is enough, and the result is immediately consistent. Asynchronous processing makes sense when a slow or external system is involved.
+
+### Phone number as an alias; internally, transfers go from account to account
+- **Decision:** the sender identifies the receiver by phone number and currency; the transfer is stored with account IDs.
+- **Alternatives:** the receiver's account number in the request.
+- **Why:** a phone number is user-friendly. Because transfers are stored with account IDs, the history stays correct even if a phone number changes.
+
+### One account per currency, no currency exchange in the MVP
+- **Decision:** a user has at most one account per currency; transfers only in the same currency.
+- **Alternatives:** several accounts per currency; transfers with currency exchange.
+- **Why:** no currency exchange keeps the API simpler; currency exchange is a possible future feature. The sender's account is found by user + currency, which removes the IDOR risk.
+
+### Idempotency-Key unique per account, plus request_hash
+- **Decision:** the key is unique per account (sender account for transfers, account for deposits), and a hash of the request is stored with it.
+- **Alternatives:** a globally unique key; no request hash.
+- **Why:** per account, keys of different users can't collide. With the hash, the same key with a different request returns 409 instead of silently returning the old transfer.
+
+### Accounts are never deleted: status CLOSED with POST /close instead of DELETE
+- **Decision:** closing an account sets its status to CLOSED; the action is `POST /accounts/{accountNumber}/close`.
+- **Alternatives:** `DELETE /accounts/{accountNumber}`; `PATCH` with a status field.
+- **Why:** accounts are kept to preserve a full audit trail, and transfers reference them. A dedicated action lets the user perform only the allowed operation, with its own rules (balance must be 0); the user can't set a random status.
+
+### ISO code as the primary key of currencies
+- **Decision:** `currencies.code` (e.g. `PLN`) is the primary key.
+- **Alternatives:** a technical pk `id` with a unique `code`.
+- **Why:** the ISO code is a natural key: unique and stable. A technical id would bring no advantage, and foreign keys stay readable (`PLN` instead of `3`).
+
+### Composite foreign keys: the same-currency rule enforced by the database
+- **Decision:** `transfers` references `accounts (id, currency)` for both the sender and the receiver.
+- **Alternatives:** checking the currency only in the service.
+- **Why:** this ensures that transfers between accounts with different currencies aren't possible. Without the foreign keys, it would only be enforced in the application code.
