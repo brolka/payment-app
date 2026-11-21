@@ -111,7 +111,7 @@ public class Account {
             throw new IllegalArgumentException("The new limit must be positive.");
         }
         if (dailyLimit.compareTo(this.currency.getMaxDailyLimit()) > 0) {
-            throw new IllegalArgumentException("The maximum daily limit for "  + this.currency.getCode() + " is " + this.currency.getMaxDailyLimit());
+            throw new IllegalArgumentException("The maximum daily limit for "  + this.currency.getCode() + " is " + this.currency.getMaxDailyLimit().stripTrailingZeros().toPlainString());
         }
         this.dailyLimit = dailyLimit;
     }
