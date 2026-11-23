@@ -1,0 +1,1 @@
+ALTER TABLE transfers RENAME CONSTRAINT transfers_check TO check_transfers_sender_not_receiver;
