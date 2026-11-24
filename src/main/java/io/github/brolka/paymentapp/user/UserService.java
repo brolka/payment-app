@@ -1,0 +1,47 @@
+package io.github.brolka.paymentapp.user;
+
+import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
+import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+
+@Service
+public class UserService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
+
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, Clock clock) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public User register(RegisterRequestDto request) {
+        if (userRepository.existsByEmail(request.email())) {
+            throw new EmailAlreadyTakenException();
+        }
+
+        if (userRepository.existsByPhoneNumber(request.phoneNumber())) {
+            throw new PhoneNumberAlreadyTakenException();
+        }
+
+        String hashedPassword = passwordEncoder.encode(request.password());
+
+        User user = new User(
+                request.firstName(),
+                request.lastName(),
+                request.email(),
+                request.phoneNumber(),
+                hashedPassword,
+                Instant.now(clock));
+
+        return userRepository.save(user);
+    }
+}
