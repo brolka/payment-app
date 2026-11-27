@@ -1,0 +1,79 @@
+package io.github.brolka.paymentapp.auth;
+
+import io.github.brolka.paymentapp.config.SecurityConfig;
+import io.github.brolka.paymentapp.user.RegisterRequestDto;
+import io.github.brolka.paymentapp.user.User;
+import io.github.brolka.paymentapp.user.UserService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Instant;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@WebMvcTest(AuthController.class)
+@Import(SecurityConfig.class)
+class AuthControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private JsonMapper jsonMapper;
+    @MockitoBean
+    private UserService userService;
+
+    @Test
+    void registerWithValidDataReturnsCreatedWithUserData() throws Exception {
+        RegisterRequestDto request = new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secret_password");
+        User user = new User(
+                "firstName",
+                "lastName",
+                "firstLastName@example.com",
+                "+48123456789",
+                "hashed_password",
+                Instant.parse("2026-11-26T10:00:00Z"));
+
+        when(userService.register(any(RegisterRequestDto.class))).thenReturn(user);
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.firstName").value("firstName"))
+                .andExpect(jsonPath("$.lastName").value("lastName"))
+                .andExpect(jsonPath("$.email").value("firstLastName@example.com"))
+                .andExpect(jsonPath("$.phoneNumber").value("+48123456789"))
+                .andExpect(jsonPath("$.createdAt").value("2026-11-26T10:00:00Z"))
+                .andExpect(jsonPath("$.length()").value(6));
+
+        verify(userService).register(request);
+    }
+
+    @Test
+    void registerWithBlankEmailReturnsBadRequestWithFieldError() throws Exception {
+        RegisterRequestDto request = new RegisterRequestDto("firstName", "lastName", "", "+48123456789", "secret_password");
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.instance").value("/auth/register"))
+                .andExpect(jsonPath("$.errors", hasSize(1)))
+                .andExpect(jsonPath("$.errors[0].field").value("email"));
+
+        verify(userService, never()).register(any());
+    }
+}
