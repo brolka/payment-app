@@ -4,6 +4,8 @@ import io.github.brolka.paymentapp.config.SecurityConfig;
 import io.github.brolka.paymentapp.user.RegisterRequestDto;
 import io.github.brolka.paymentapp.user.User;
 import io.github.brolka.paymentapp.user.UserService;
+import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
+import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -34,7 +36,8 @@ class AuthControllerTest {
 
     @Test
     void registerWithValidDataReturnsCreatedWithUserData() throws Exception {
-        RegisterRequestDto request = new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secret_password");
+        RegisterRequestDto request = validRequest();
+
         User user = new User(
                 "firstName",
                 "lastName",
@@ -75,5 +78,41 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.errors[0].field").value("email"));
 
         verify(userService, never()).register(any());
+    }
+
+    @Test
+    void registerWithExistingEmailReturnsConflict() throws Exception {
+        RegisterRequestDto request = validRequest();
+
+        when(userService.register(request)).thenThrow(new EmailAlreadyTakenException());
+
+        mockMvc.perform(post("/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.instance").value("/auth/register"))
+                .andExpect(jsonPath("$.detail").value("A user with this email already exists."));
+    }
+
+    @Test
+    void registerWithExistingPhoneNumberReturnsConflict() throws Exception {
+        RegisterRequestDto request = validRequest();
+
+        when(userService.register(request)).thenThrow(new PhoneNumberAlreadyTakenException());
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.instance").value("/auth/register"))
+                .andExpect(jsonPath("$.detail").value("A user with this phone number already exists."));
+    }
+
+    private RegisterRequestDto validRequest() {
+        return new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secret_password");
     }
 }
