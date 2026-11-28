@@ -2,6 +2,8 @@ package io.github.brolka.paymentapp.user;
 
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +44,22 @@ public class UserService {
                 hashedPassword,
                 Instant.now(clock));
 
-        return userRepository.save(user);
+        try {
+            return userRepository.saveAndFlush(user);
+
+        } catch (DataIntegrityViolationException exc) {
+            if (exc.getCause() instanceof ConstraintViolationException cve) {
+                String constraintName = cve.getConstraintName();
+
+                if ("unique_users_email".equals(constraintName)) {
+                    throw new EmailAlreadyTakenException();
+                }
+
+                if ("unique_users_phone_number".equals(constraintName)) {
+                    throw new PhoneNumberAlreadyTakenException();
+                }
+            }
+            throw exc;
+        }
     }
 }

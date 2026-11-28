@@ -2,14 +2,17 @@ package io.github.brolka.paymentapp.user;
 
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -48,7 +51,7 @@ class UserServiceTest {
         userService.register(request);
 
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).save(captor.capture());
+        verify(userRepository).saveAndFlush(captor.capture());
         User savedUser = captor.getValue();
 
         assertThat(savedUser.getEmail()).isEqualTo(request.email());
@@ -65,7 +68,7 @@ class UserServiceTest {
                 .isInstanceOf(EmailAlreadyTakenException.class)
                 .hasMessage("A user with this email already exists.");
 
-        verify(userRepository, never()).save(any(User.class));
+        verify(userRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -77,6 +80,58 @@ class UserServiceTest {
                 .isInstanceOf(PhoneNumberAlreadyTakenException.class)
                 .hasMessage("A user with this phone number already exists.");
 
-        verify(userRepository, never()).save(any(User.class));
+        verify(userRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void registerWithEmailTakenConcurrentlyThrowsEmailAlreadyTakenException() {
+        when(userRepository.existsByEmail(request.email())).thenReturn(false);
+        when(userRepository.existsByPhoneNumber(request.phoneNumber())).thenReturn(false);
+        when(passwordEncoder.encode(request.password())).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(uniqueViolation("unique_users_email"));
+
+        assertThatThrownBy(() -> userService.register(request))
+                .isInstanceOf(EmailAlreadyTakenException.class)
+                .hasMessage("A user with this email already exists.");
+
+        verify(userRepository).saveAndFlush(any());
+    }
+
+    @Test
+    void registerWithPhoneNumberTakenConcurrentlyThrowsException() {
+        when(userRepository.existsByEmail(request.email())).thenReturn(false);
+        when(userRepository.existsByPhoneNumber(request.phoneNumber())).thenReturn(false);
+        when(passwordEncoder.encode(request.password())).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(uniqueViolation("unique_users_phone_number"));
+
+        assertThatThrownBy(() -> userService.register(request))
+                .isInstanceOf(PhoneNumberAlreadyTakenException.class)
+                .hasMessage("A user with this phone number already exists.");
+
+        verify(userRepository).saveAndFlush(any());
+    }
+
+    @Test
+    void registerWithUnknownConstraintViolationRethrowsOriginalException() {
+        DataIntegrityViolationException originalException = uniqueViolation("some_other_constraint");
+
+        when(userRepository.existsByEmail(request.email())).thenReturn(false);
+        when(userRepository.existsByPhoneNumber(request.phoneNumber())).thenReturn(false);
+        when(passwordEncoder.encode(request.password())).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(originalException);
+
+        assertThatThrownBy(() -> userService.register(request))
+                .isSameAs(originalException);
+
+        verify(userRepository).saveAndFlush(any());
+    }
+
+    private static DataIntegrityViolationException uniqueViolation(String constraintName) {
+        ConstraintViolationException cause = new ConstraintViolationException(
+                "duplicate key violates unique constraint",
+                new SQLException(),
+                constraintName);
+
+        return new DataIntegrityViolationException("could not execute statement", cause);
     }
 }
