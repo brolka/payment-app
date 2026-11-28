@@ -148,4 +148,52 @@ class AuthControllerTest {
                 Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(73)), "password")
         );
     }
+
+    @Test
+    void registerWithMalformedJsonReturnsBadRequest() throws Exception {
+        // missing closing brace
+        String requestBody = """
+                {
+                "firstName": "firstName",
+                "lastName": "lastName",
+                "email": "firstLastName@example.com",
+                "phoneNumber": "+48123456789",
+                "password": "secret_password"
+                
+                """;
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+        verify(userService, never()).register(any());
+    }
+
+    @Test
+    void registerWithUnsupportedContentTypeReturnsUnsupportedMediaType() throws Exception {
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content(jsonMapper.writeValueAsString(validRequest())))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+        verify(userService, never()).register(any());
+    }
+
+    @Test
+    void registerWithUnexpectedErrorReturnsInternalServerErrorWithoutDetails() throws Exception {
+        when(userService.register(any(RegisterRequestDto.class))).thenThrow(new RuntimeException("connection to db-prod-01 failed."));
+
+        mockMvc.perform(post("/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(validRequest())))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.detail").value("An unexpected error occurred."))
+                .andExpect(content().string(not(containsString("connection to db-prod-01 failed."))));
+    }
+
 }
