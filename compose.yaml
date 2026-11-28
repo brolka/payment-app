@@ -20,9 +20,9 @@ services:
     ports:
       - "8080:8080"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/payments
-      SPRING_DATASOURCE_USERNAME: payments
-      SPRING_DATASOURCE_PASSWORD: payments
+      DB_URL: jdbc:postgresql://db:5432/payments
+      DB_USER: payments
+      DB_PASSWORD: payments
     depends_on:
       db:
         condition: service_healthy
