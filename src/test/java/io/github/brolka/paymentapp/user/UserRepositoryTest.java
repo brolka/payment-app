@@ -33,7 +33,7 @@ class UserRepositoryTest {
 
         assertThatThrownBy(() -> userRepository.saveAndFlush(otherUser))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("users_email_key");
+                .hasMessageContaining("unique_users_email");
     }
 
     @Test
@@ -46,6 +46,6 @@ class UserRepositoryTest {
 
         assertThatThrownBy(() -> userRepository.saveAndFlush(otherUser))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("users_phone_number_key");
+                .hasMessageContaining("unique_users_phone_number");
     }
 }

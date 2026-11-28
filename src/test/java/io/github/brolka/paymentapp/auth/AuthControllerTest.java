@@ -1,0 +1,199 @@
+package io.github.brolka.paymentapp.auth;
+
+import io.github.brolka.paymentapp.config.SecurityConfig;
+import io.github.brolka.paymentapp.user.RegisterRequestDto;
+import io.github.brolka.paymentapp.user.User;
+import io.github.brolka.paymentapp.user.UserService;
+import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
+import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Instant;
+import java.util.stream.Stream;
+
+import static org.hamcrest.Matchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@WebMvcTest(AuthController.class)
+@Import(SecurityConfig.class)
+class AuthControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private JsonMapper jsonMapper;
+    @MockitoBean
+    private UserService userService;
+
+    @Test
+    void registerWithValidDataReturnsCreatedWithUserData() throws Exception {
+        RegisterRequestDto request = validRequest();
+
+        User user = new User(
+                "firstName",
+                "lastName",
+                "firstLastName@example.com",
+                "+48123456789",
+                "hashed_password",
+                Instant.parse("2026-11-26T10:00:00Z"));
+
+        when(userService.register(any(RegisterRequestDto.class))).thenReturn(user);
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.firstName").value("firstName"))
+                .andExpect(jsonPath("$.lastName").value("lastName"))
+                .andExpect(jsonPath("$.email").value("firstLastName@example.com"))
+                .andExpect(jsonPath("$.phoneNumber").value("+48123456789"))
+                .andExpect(jsonPath("$.createdAt").value("2026-11-26T10:00:00Z"))
+                .andExpect(jsonPath("$.length()").value(6));
+
+        verify(userService).register(request);
+    }
+
+    @Test
+    void registerWithBlankEmailReturnsBadRequestWithFieldError() throws Exception {
+        RegisterRequestDto request = new RegisterRequestDto("firstName", "lastName", "", "+48123456789", "secret_password");
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.instance").value("/auth/register"))
+                .andExpect(jsonPath("$.errors", hasSize(1)))
+                .andExpect(jsonPath("$.errors[0].field").value("email"));
+
+        verify(userService, never()).register(any());
+    }
+
+    @Test
+    void registerWithExistingEmailReturnsConflict() throws Exception {
+        RegisterRequestDto request = validRequest();
+
+        when(userService.register(request)).thenThrow(new EmailAlreadyTakenException());
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.instance").value("/auth/register"))
+                .andExpect(jsonPath("$.detail").value("A user with this email already exists."));
+    }
+
+    @Test
+    void registerWithExistingPhoneNumberReturnsConflict() throws Exception {
+        RegisterRequestDto request = validRequest();
+
+        when(userService.register(request)).thenThrow(new PhoneNumberAlreadyTakenException());
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.instance").value("/auth/register"))
+                .andExpect(jsonPath("$.detail").value("A user with this phone number already exists."));
+    }
+
+    private RegisterRequestDto validRequest() {
+        return new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secret_password");
+    }
+
+    @ParameterizedTest(name = "[{index}] invalid {1}")
+    @MethodSource("invalidRegisterRequests")
+    void registerWithInvalidDataReturnsBadRequestWithFieldError(RegisterRequestDto request, String expectedField) throws Exception {
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors[*].field", hasItem(expectedField)));
+
+        verify(userService, never()).register(any());
+    }
+
+    private static Stream<Arguments> invalidRegisterRequests() {
+        String email = "firstLastName@example.com";
+        String phone = "+48123456789";
+        String password = "secret_password";
+
+        return Stream.of(
+                Arguments.of(new RegisterRequestDto("", "lastName", email, phone, password), "firstName"),
+                Arguments.of(new RegisterRequestDto("a".repeat(51), "lastName", email, phone, password), "firstName"),
+                Arguments.of(new RegisterRequestDto("firstName", "", email, phone, password), "lastName"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", "not-an-email", phone, password), "email"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, "48123456789", password), "phoneNumber"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(7)), "password"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(73)), "password")
+        );
+    }
+
+    @Test
+    void registerWithMalformedJsonReturnsBadRequest() throws Exception {
+        // missing closing brace
+        String requestBody = """
+                {
+                "firstName": "firstName",
+                "lastName": "lastName",
+                "email": "firstLastName@example.com",
+                "phoneNumber": "+48123456789",
+                "password": "secret_password"
+                
+                """;
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+        verify(userService, never()).register(any());
+    }
+
+    @Test
+    void registerWithUnsupportedContentTypeReturnsUnsupportedMediaType() throws Exception {
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content(jsonMapper.writeValueAsString(validRequest())))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+        verify(userService, never()).register(any());
+    }
+
+    @Test
+    void registerWithUnexpectedErrorReturnsInternalServerErrorWithoutDetails() throws Exception {
+        when(userService.register(any(RegisterRequestDto.class))).thenThrow(new RuntimeException("connection to db-prod-01 failed."));
+
+        mockMvc.perform(post("/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(validRequest())))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.detail").value("An unexpected error occurred."))
+                .andExpect(content().string(not(containsString("connection to db-prod-01 failed."))));
+    }
+
+}
