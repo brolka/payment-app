@@ -7,6 +7,9 @@ import io.github.brolka.paymentapp.user.UserService;
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -16,8 +19,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.stream.Stream;
 
-import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -87,8 +91,8 @@ class AuthControllerTest {
         when(userService.register(request)).thenThrow(new EmailAlreadyTakenException());
 
         mockMvc.perform(post("/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(jsonMapper.writeValueAsString(request)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(409))
@@ -114,5 +118,34 @@ class AuthControllerTest {
 
     private RegisterRequestDto validRequest() {
         return new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secret_password");
+    }
+
+    @ParameterizedTest(name = "[{index}] invalid {1}")
+    @MethodSource("invalidRegisterRequests")
+    void registerWithInvalidDataReturnsBadRequestWithFieldError(RegisterRequestDto request, String expectedField) throws Exception {
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors[*].field", hasItem(expectedField)));
+
+        verify(userService, never()).register(any());
+    }
+
+    private static Stream<Arguments> invalidRegisterRequests() {
+        String email = "firstLastName@example.com";
+        String phone = "+48123456789";
+        String password = "secret_password";
+
+        return Stream.of(
+                Arguments.of(new RegisterRequestDto("", "lastName", email, phone, password), "firstName"),
+                Arguments.of(new RegisterRequestDto("a".repeat(51), "lastName", email, phone, password), "firstName"),
+                Arguments.of(new RegisterRequestDto("firstName", "", email, phone, password), "lastName"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", "not-an-email", phone, password), "email"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, "48123456789", password), "phoneNumber"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(7)), "password"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(73)), "password")
+        );
     }
 }
