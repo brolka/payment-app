@@ -19,6 +19,7 @@ services:
     image: payment-app
     ports:
       - "8080:8080"
+    env_file: .env
     environment:
       DB_URL: jdbc:postgresql://db:5432/payments
       DB_USER: payments
