@@ -1,6 +1,7 @@
 package io.github.brolka.paymentapp.common;
 
 
+import io.github.brolka.paymentapp.auth.exception.InvalidCredentialsException;
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
 import org.jspecify.annotations.Nullable;
@@ -46,6 +47,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.error("Unexpected error", exc);
 
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.");
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity handleInvalidCredentials(InvalidCredentialsException exc) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, exc.getMessage());
+
+        return ResponseEntity.status(problemDetail.getStatus())
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .body(problemDetail);
     }
 
 }

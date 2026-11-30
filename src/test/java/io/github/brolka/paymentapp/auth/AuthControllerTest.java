@@ -10,12 +10,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.shaded.org.checkerframework.common.value.qual.MinLen;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
@@ -37,6 +40,10 @@ class AuthControllerTest {
     private JsonMapper jsonMapper;
     @MockitoBean
     private UserService userService;
+    @MockitoBean
+    private AuthService authService;
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
     @Test
     void registerWithValidDataReturnsCreatedWithUserData() throws Exception {
