@@ -2,6 +2,7 @@ package io.github.brolka.paymentapp.user;
 
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
+import io.github.brolka.paymentapp.user.exception.UserNotFoundException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,9 +17,9 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -27,6 +28,7 @@ class UserServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-24T22:00:00Z");
     private Clock clock;
+    private User user;
 
     @Mock
     private UserRepository userRepository;
@@ -40,6 +42,7 @@ class UserServiceTest {
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
         userService = new UserService(userRepository, passwordEncoder, clock);
         request = new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secretPassword");
+        user = new User("firstName", "lastName", "firstLastName@example.com", "+48123456789", "hashed", NOW);
     }
 
     @Test
@@ -124,6 +127,24 @@ class UserServiceTest {
                 .isSameAs(originalException);
 
         verify(userRepository).saveAndFlush(any());
+    }
+
+    @Test
+    void getUserWithExistingIdReturnsUser() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+
+        User foundUser = userService.getUser(1L);
+
+        assertThat(foundUser).isSameAs(user);
+    }
+
+    @Test
+    void getUserWithUnknownIdThrowsUserNotFoundException() {
+        when(userRepository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.getUser(1L))
+                .isInstanceOf(UserNotFoundException.class)
+                .hasMessage("User not found.");
     }
 
     private static DataIntegrityViolationException uniqueViolation(String constraintName) {

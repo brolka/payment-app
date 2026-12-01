@@ -40,5 +40,4 @@ public class TokenService {
 
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
-
 }
