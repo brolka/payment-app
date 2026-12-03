@@ -58,7 +58,7 @@ public class TokenServiceTest {
 
         Jwt jwt = jwtDecoder.decode(token);
 
-        assertThat(jwt.getSubject()).isEqualTo(42L);
+        assertThat(jwt.getSubject()).isEqualTo("42");
         assertThat(jwt.getIssuedAt()).isEqualTo(NOW);
         assertThat(jwt.getExpiresAt()).isEqualTo(NOW.plus(EXPIRATION));
     }

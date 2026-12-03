@@ -1,5 +1,6 @@
 package io.github.brolka.paymentapp.auth;
 
+import io.github.brolka.paymentapp.auth.exception.InvalidCredentialsException;
 import io.github.brolka.paymentapp.config.SecurityConfig;
 import io.github.brolka.paymentapp.user.RegisterRequestDto;
 import io.github.brolka.paymentapp.user.User;
@@ -10,15 +11,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.Mock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.shaded.org.checkerframework.common.value.qual.MinLen;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
@@ -194,8 +194,8 @@ class AuthControllerTest {
         when(userService.register(any(RegisterRequestDto.class))).thenThrow(new RuntimeException("connection to db-prod-01 failed."));
 
         mockMvc.perform(post("/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(jsonMapper.writeValueAsString(validRequest())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(validRequest())))
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(500))
@@ -203,4 +203,57 @@ class AuthControllerTest {
                 .andExpect(content().string(not(containsString("connection to db-prod-01 failed."))));
     }
 
+    @Test
+    void loginWithValidCredentialsReturnsToken() throws Exception {
+        LoginResponseDto response = new LoginResponseDto("test_token", "Bearer", 3600);
+        when(authService.login(any(LoginRequestDto.class))).thenReturn(response);
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(validLoginRequest())))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.accessToken").value("test_token"))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.expiresIn").value(3600));
+
+        verify(authService).login(validLoginRequest());
+    }
+
+    private LoginRequestDto validLoginRequest() {
+        return new LoginRequestDto("firstLastName@example.com", "secret_password");
+    }
+
+    @Test
+    void loginWithInvalidCredentialsReturnsUnauthorized() throws Exception {
+        when(authService.login(any(LoginRequestDto.class))).thenThrow(new InvalidCredentialsException());
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(validLoginRequest())))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("Invalid email or password."));
+    }
+
+    @Test
+    void loginWithInvalidRequestReturnsBadRequest() throws Exception {
+        LoginRequestDto request = new LoginRequestDto("", "");
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value("Validation failed."))
+                .andExpect(jsonPath("$.instance").value("/auth/login"))
+                .andExpect(jsonPath("$.errors", hasSize(2)))
+                .andExpect(jsonPath("$.errors[0].field").value("email"))
+                .andExpect(jsonPath("$.errors[1].field").value("password"));
+
+        verifyNoInteractions(authService);
+    }
 }

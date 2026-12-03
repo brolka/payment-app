@@ -2,8 +2,6 @@ package io.github.brolka.paymentapp.auth;
 
 import io.github.brolka.paymentapp.config.JwtProperties;
 import io.github.brolka.paymentapp.user.User;
-import org.antlr.v4.runtime.Token;
-import org.springframework.security.oauth2.jose.JwaAlgorithm;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
