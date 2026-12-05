@@ -74,7 +74,7 @@ class AccountRepositoryTest {
 
         assertThatThrownBy(() -> accountRepository.saveAndFlush(duplicate))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("accounts_account_number_key");
+                .hasMessageContaining("unique_accounts_account_number");
 
     }
 
@@ -85,6 +85,6 @@ class AccountRepositoryTest {
 
         assertThatThrownBy(() -> accountRepository.saveAndFlush(duplicate))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("accounts_user_id_currency_key");
+                .hasMessageContaining("unique_accounts_user_id_currency");
     }
 }
