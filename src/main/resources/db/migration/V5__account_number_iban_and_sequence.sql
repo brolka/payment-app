@@ -1,0 +1,8 @@
+ALTER TABLE accounts
+    ALTER COLUMN account_number TYPE VARCHAR(28);
+
+CREATE SEQUENCE account_number_seq
+    START WITH 1
+    INCREMENT BY 1
+    MAXVALUE 9999999999999999
+    NO CYCLE;
