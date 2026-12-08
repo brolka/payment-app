@@ -1,0 +1,143 @@
+package io.github.brolka.paymentapp.account;
+
+import io.github.brolka.paymentapp.account.exception.AccountAlreadyExistsException;
+import io.github.brolka.paymentapp.config.SecurityConfig;
+import io.github.brolka.paymentapp.currency.Currency;
+import io.github.brolka.paymentapp.currency.exception.UnsupportedCurrencyException;
+import io.github.brolka.paymentapp.user.User;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@WebMvcTest(AccountController.class)
+@Import(SecurityConfig.class)
+public class AccountControllerTest {
+
+    private static final String ACCOUNT_NUMBER = "PL07109010140000000000000001";
+    private static final Instant NOW = Instant.parse("2026-12-06T12:00:00Z");
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private JsonMapper jsonMapper;
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+    @MockitoBean
+    private AccountService accountService;
+
+    @Test
+    void openAccountWithValidDataReturnsCreatedWithAccountData() throws Exception {
+        OpenAccountRequestDto request = validRequest();
+        Account account = account();
+
+        when(accountService.openAccount(42L, request)).thenReturn(account);
+
+        mockMvc.perform(post("/accounts")
+                        .with(jwt().jwt(token -> token.subject("42")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.accountNumber").value(ACCOUNT_NUMBER))
+                .andExpect(jsonPath("$.createdAt").value("2026-12-06T12:00:00Z"))
+                .andExpect(jsonPath("$.currency").value("PLN"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.balance").value(0))
+                .andExpect(jsonPath("$.dailyLimit").value(20000))
+                .andExpect(jsonPath("$.length()").value(6));
+    }
+
+    @Test
+    void openAccountWithoutCurrencyReturnsBadRequestWithFieldError() throws Exception {
+        OpenAccountRequestDto request = new OpenAccountRequestDto("");
+
+        mockMvc.perform(post("/accounts")
+                        .with(jwt().jwt(token -> token.subject("42")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.instance").value("/accounts"))
+                .andExpect(jsonPath("$.errors", hasSize(1)))
+                .andExpect(jsonPath("$.errors[0].field").value("currency"));
+
+        verifyNoInteractions(accountService);
+    }
+
+    @Test
+    void openAccountWithoutTokenReturnsUnauthorized() throws Exception {
+        mockMvc.perform(post("/accounts"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("Authentication is required to access this resource."));
+
+        verifyNoInteractions(accountService);
+    }
+
+    @Test
+    void openAccountWithExistingAccountInCurrencyReturnsConflict() throws Exception {
+        OpenAccountRequestDto request = new OpenAccountRequestDto("PLN");
+
+        when(accountService.openAccount(42L, request)).thenThrow(new AccountAlreadyExistsException("PLN"));
+
+        mockMvc.perform(post("/accounts")
+                        .with(jwt().jwt(token -> token.subject("42")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.instance").value("/accounts"))
+                .andExpect(jsonPath("$.detail").value("An account in PLN already exists."));
+    }
+
+    @Test
+    void openAccountWithUnsupportedCurrencyReturnsUnprocessableContent() throws Exception {
+        OpenAccountRequestDto request = new OpenAccountRequestDto("SEK");
+
+        when(accountService.openAccount(42L, request)).thenThrow(new UnsupportedCurrencyException("SEK"));
+
+        mockMvc.perform(post("/accounts")
+                        .with(jwt().jwt(token -> token.subject("42")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(request)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.instance").value("/accounts"))
+                .andExpect(jsonPath("$.detail").value("Currency SEK is not supported."));
+    }
+
+    private OpenAccountRequestDto validRequest() {
+        return new OpenAccountRequestDto("PLN");
+    }
+
+    private Account account() {
+        Currency currency = mock(Currency.class);
+        when(currency.getCode()).thenReturn("PLN");
+        when(currency.getDefaultDailyLimit()).thenReturn(new BigDecimal("20000"));
+
+        User user = new User("firstName", "lastName", "firstLastName@example.com", "+48123456789", "hashed", NOW);
+
+        return new Account(ACCOUNT_NUMBER, NOW, user, currency);
+    }
+}
