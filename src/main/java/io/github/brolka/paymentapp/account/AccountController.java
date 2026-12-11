@@ -6,6 +6,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/accounts")
 public class AccountController {
@@ -23,5 +25,15 @@ public class AccountController {
         Account account = accountService.openAccount(userId, request);
 
         return AccountResponseDto.from(account);
+    }
+
+    @GetMapping
+    public List<AccountResponseDto> getAccounts(@AuthenticationPrincipal Jwt jwt) {
+        Long userId = Long.valueOf(jwt.getSubject());
+        List<Account> accounts = accountService.getUserAccounts(userId);
+
+        return accounts.stream()
+                .map(AccountResponseDto::from)
+                .toList();
     }
 }

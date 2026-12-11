@@ -18,10 +18,12 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -30,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public class AccountControllerTest {
 
     private static final String ACCOUNT_NUMBER = "PL07109010140000000000000001";
+    private static final String OTHER_ACCOUNT_NUMBER = "PL07109010140000000000000002";
     private static final Instant NOW = Instant.parse("2026-12-06T12:00:00Z");
 
     @Autowired
@@ -44,7 +47,7 @@ public class AccountControllerTest {
     @Test
     void openAccountWithValidDataReturnsCreatedWithAccountData() throws Exception {
         OpenAccountRequestDto request = validRequest();
-        Account account = account();
+        Account account = account("PLN", ACCOUNT_NUMBER);
 
         when(accountService.openAccount(42L, request)).thenReturn(account);
 
@@ -127,17 +130,55 @@ public class AccountControllerTest {
                 .andExpect(jsonPath("$.detail").value("Currency SEK is not supported."));
     }
 
+    @Test
+    void getAccountsWithTwoAccountsReturnsOkWithAccountList() throws Exception {
+        List<Account> accounts = List.of(account("PLN", ACCOUNT_NUMBER), account("EUR", OTHER_ACCOUNT_NUMBER));
+        when(accountService.getUserAccounts(42L)).thenReturn(accounts);
+
+        mockMvc.perform(get("/accounts")
+                        .with(jwt().jwt(token -> token.subject("42"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].currency").value("PLN"))
+                .andExpect(jsonPath("$[1].currency").value("EUR"))
+                .andExpect(jsonPath("$[0].accountNumber").value(ACCOUNT_NUMBER))
+                .andExpect(jsonPath("$[1].accountNumber").value(OTHER_ACCOUNT_NUMBER));
+    }
+
+    @Test
+    void getAccountsWithNoAccountsReturnsOkWithEmptyList() throws Exception {
+        List<Account> accounts = List.of();
+        when(accountService.getUserAccounts(42L)).thenReturn(accounts);
+
+        mockMvc.perform(get("/accounts")
+                        .with(jwt().jwt(token -> token.subject("42"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void getAccountsWithoutTokenReturnsUnauthorized() throws Exception {
+        mockMvc.perform(get("/accounts"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("Authentication is required to access this resource."));
+
+        verifyNoInteractions(accountService);
+    }
+
     private OpenAccountRequestDto validRequest() {
         return new OpenAccountRequestDto("PLN");
     }
 
-    private Account account() {
+    private Account account(String currencyCode, String accountNumber) {
         Currency currency = mock(Currency.class);
-        when(currency.getCode()).thenReturn("PLN");
+        when(currency.getCode()).thenReturn(currencyCode);
         when(currency.getDefaultDailyLimit()).thenReturn(new BigDecimal("20000"));
 
         User user = new User("firstName", "lastName", "firstLastName@example.com", "+48123456789", "hashed", NOW);
 
-        return new Account(ACCOUNT_NUMBER, NOW, user, currency);
+        return new Account(accountNumber, NOW, user, currency);
     }
 }

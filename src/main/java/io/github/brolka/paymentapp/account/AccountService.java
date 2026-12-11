@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 
 @Service
 public class AccountService {
@@ -59,5 +60,10 @@ public class AccountService {
             }
             throw exc;
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<Account> getUserAccounts(Long userId) {
+        return accountRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId);
     }
 }
