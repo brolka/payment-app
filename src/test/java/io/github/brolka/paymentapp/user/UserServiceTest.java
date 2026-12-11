@@ -1,5 +1,7 @@
 package io.github.brolka.paymentapp.user;
 
+import io.github.brolka.paymentapp.account.AccountProperties;
+import io.github.brolka.paymentapp.account.AccountService;
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.UserNotFoundException;
@@ -20,6 +22,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -34,14 +37,18 @@ class UserServiceTest {
     private UserRepository userRepository;
     @Mock
     private PasswordEncoder passwordEncoder;
+    @Mock
+    private AccountService accountService;
     private UserService userService;
     private RegisterRequestDto request;
+    private AccountProperties accountProperties;
 
     @BeforeEach
     void setUp() {
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        userService = new UserService(userRepository, passwordEncoder, clock);
-        request = new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secretPassword");
+        accountProperties = new AccountProperties("99990001", "PLN");
+        userService = new UserService(userRepository, passwordEncoder, clock, accountService, accountProperties);
+        request = new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secretPassword", null);
         user = new User("firstName", "lastName", "firstLastName@example.com", "+48123456789", "hashed", NOW);
     }
 
@@ -50,6 +57,7 @@ class UserServiceTest {
         when(userRepository.existsByEmail(request.email())).thenReturn(false);
         when(userRepository.existsByPhoneNumber(request.phoneNumber())).thenReturn(false);
         when(passwordEncoder.encode(request.password())).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).then(returnsFirstArg());
 
         userService.register(request);
 

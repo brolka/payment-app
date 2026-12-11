@@ -67,7 +67,7 @@ public class AccountServiceTest {
         when(ibanGenerator.generate(1L)).thenReturn(ACCOUNT_NUMBER);
         when(accountRepository.saveAndFlush(any(Account.class))).then(returnsFirstArg());
 
-        Account account = accountService.openAccount(42L, new OpenAccountRequestDto("PLN"));
+        Account account = accountService.openAccount(42L,"PLN");
 
         assertThat(account.getAccountNumber()).isEqualTo(ACCOUNT_NUMBER);
         assertThat(account.getCreatedAt()).isEqualTo(NOW);
@@ -82,7 +82,7 @@ public class AccountServiceTest {
     void openAccountWithNonExistentUserThrowsUserNotFoundException() {
         when(userRepository.findById(42L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> accountService.openAccount(42L, new OpenAccountRequestDto("PLN")))
+        assertThatThrownBy(() -> accountService.openAccount(42L,"PLN"))
                 .isInstanceOf(UserNotFoundException.class)
                 .hasMessage("User not found.");
 
@@ -94,7 +94,7 @@ public class AccountServiceTest {
         when(userRepository.findById(42L)).thenReturn(Optional.of(user));
         when(currencyRepository.findById("SEK")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> accountService.openAccount(42L, new OpenAccountRequestDto("SEK")))
+        assertThatThrownBy(() -> accountService.openAccount(42L,"SEK"))
                 .isInstanceOf(UnsupportedCurrencyException.class)
                 .hasMessage("Currency SEK is not supported.");
 
@@ -109,7 +109,7 @@ public class AccountServiceTest {
         when(accountRepository.existsByUserIdAndCurrencyCode(42L, "PLN")).thenReturn(true);
 
 
-        assertThatThrownBy(() -> accountService.openAccount(42L, new OpenAccountRequestDto("PLN")))
+        assertThatThrownBy(() -> accountService.openAccount(42L, "PLN"))
                 .isInstanceOf(AccountAlreadyExistsException.class)
                 .hasMessage("An account in PLN already exists.");
 
@@ -131,7 +131,7 @@ public class AccountServiceTest {
         when(accountRepository.saveAndFlush(any(Account.class)))
                 .thenThrow(new DataIntegrityViolationException("duplicate key", new ConstraintViolationException("duplicate key", null, "unique_accounts_user_id_currency")));
 
-        assertThatThrownBy(() -> accountService.openAccount(42L, new OpenAccountRequestDto("PLN")))
+        assertThatThrownBy(() -> accountService.openAccount(42L,"PLN"))
                 .isInstanceOf(AccountAlreadyExistsException.class)
                 .hasMessage("An account in PLN already exists.");
     }
@@ -153,7 +153,7 @@ public class AccountServiceTest {
 
         when(accountRepository.saveAndFlush(any(Account.class))).thenThrow(exc);
 
-        assertThatThrownBy(() -> accountService.openAccount(42L, new OpenAccountRequestDto("PLN")))
+        assertThatThrownBy(() -> accountService.openAccount(42L,"PLN"))
                 .isSameAs(exc);
     }
 }

@@ -10,6 +10,9 @@ import org.springframework.validation.annotation.Validated;
 public record AccountProperties(
         @NotNull
         @Pattern(regexp = "\\d{8}", message = "must be exactly 8 digits")
-        String bankCode
+        String bankCode,
+        @NotNull
+        @Pattern(regexp = "[A-Z]{3}", message = "must be a 3-letter currency code, e.g. PLN")
+        String defaultCurrency
 ) {
 }

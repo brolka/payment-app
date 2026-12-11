@@ -1,8 +1,11 @@
 package io.github.brolka.paymentapp.auth;
 
+import io.github.brolka.paymentapp.account.Account;
 import io.github.brolka.paymentapp.auth.exception.InvalidCredentialsException;
 import io.github.brolka.paymentapp.config.SecurityConfig;
+import io.github.brolka.paymentapp.currency.Currency;
 import io.github.brolka.paymentapp.user.RegisterRequestDto;
+import io.github.brolka.paymentapp.user.RegistrationResult;
 import io.github.brolka.paymentapp.user.User;
 import io.github.brolka.paymentapp.user.UserService;
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
@@ -19,8 +22,10 @@ import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.shaded.org.checkerframework.checker.units.qual.A;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.stream.Stream;
 
@@ -33,6 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(AuthController.class)
 @Import(SecurityConfig.class)
 class AuthControllerTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-26T10:00:00Z");
+    private static final String ACCOUNT_NUMBER = "00000000000000000000000";
 
     @Autowired
     private MockMvc mockMvc;
@@ -55,28 +63,38 @@ class AuthControllerTest {
                 "firstLastName@example.com",
                 "+48123456789",
                 "hashed_password",
-                Instant.parse("2026-11-26T10:00:00Z"));
+                NOW);
 
-        when(userService.register(any(RegisterRequestDto.class))).thenReturn(user);
+        Currency currencyMock = mock(Currency.class);
+        when(currencyMock.getCode()).thenReturn("PLN");
+        when(currencyMock.getDefaultDailyLimit()).thenReturn(BigDecimal.valueOf(20000));
+
+        Account account = new Account(ACCOUNT_NUMBER, NOW, user, currencyMock);
+
+        RegistrationResult registrationResult = new RegistrationResult(user, account);
+        when(userService.register(any(RegisterRequestDto.class))).thenReturn(registrationResult);
 
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.firstName").value("firstName"))
-                .andExpect(jsonPath("$.lastName").value("lastName"))
-                .andExpect(jsonPath("$.email").value("firstLastName@example.com"))
-                .andExpect(jsonPath("$.phoneNumber").value("+48123456789"))
-                .andExpect(jsonPath("$.createdAt").value("2026-11-26T10:00:00Z"))
-                .andExpect(jsonPath("$.length()").value(6));
+                .andExpect(jsonPath("$.user.firstName").value("firstName"))
+                .andExpect(jsonPath("$.user.lastName").value("lastName"))
+                .andExpect(jsonPath("$.user.email").value("firstLastName@example.com"))
+                .andExpect(jsonPath("$.user.phoneNumber").value("+48123456789"))
+                .andExpect(jsonPath("$.user.createdAt").value(NOW.toString()))
+                .andExpect(jsonPath("$.account.accountNumber").value(ACCOUNT_NUMBER))
+                .andExpect(jsonPath("$.account.currency").value("PLN"))
+                .andExpect(jsonPath("$.account.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.length()").value(2));
 
         verify(userService).register(request);
     }
 
     @Test
     void registerWithBlankEmailReturnsBadRequestWithFieldError() throws Exception {
-        RegisterRequestDto request = new RegisterRequestDto("firstName", "lastName", "", "+48123456789", "secret_password");
+        RegisterRequestDto request = new RegisterRequestDto("firstName", "lastName", "", "+48123456789", "secret_password", null);
 
         mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -124,7 +142,7 @@ class AuthControllerTest {
     }
 
     private RegisterRequestDto validRequest() {
-        return new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secret_password");
+        return new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secret_password", null);
     }
 
     @ParameterizedTest(name = "[{index}] invalid {1}")
@@ -146,13 +164,14 @@ class AuthControllerTest {
         String password = "secret_password";
 
         return Stream.of(
-                Arguments.of(new RegisterRequestDto("", "lastName", email, phone, password), "firstName"),
-                Arguments.of(new RegisterRequestDto("a".repeat(51), "lastName", email, phone, password), "firstName"),
-                Arguments.of(new RegisterRequestDto("firstName", "", email, phone, password), "lastName"),
-                Arguments.of(new RegisterRequestDto("firstName", "lastName", "not-an-email", phone, password), "email"),
-                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, "48123456789", password), "phoneNumber"),
-                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(7)), "password"),
-                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(73)), "password")
+                Arguments.of(new RegisterRequestDto("", "lastName", email, phone, password, null), "firstName"),
+                Arguments.of(new RegisterRequestDto("a".repeat(51), "lastName", email, phone, password, null), "firstName"),
+                Arguments.of(new RegisterRequestDto("firstName", "", email, phone, password, null), "lastName"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", "not-an-email", phone, password, null), "email"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, "48123456789", password, null), "phoneNumber"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(7), null), "password"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(73), null), "password"),
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(73), "pln"), "currency")
         );
     }
 

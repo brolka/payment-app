@@ -22,7 +22,7 @@ public class AccountController {
     @ResponseStatus(HttpStatus.CREATED)
     public AccountResponseDto openAccount(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody OpenAccountRequestDto request) {
         Long userId = Long.valueOf(jwt.getSubject());
-        Account account = accountService.openAccount(userId, request);
+        Account account = accountService.openAccount(userId, request.currency());
 
         return AccountResponseDto.from(account);
     }

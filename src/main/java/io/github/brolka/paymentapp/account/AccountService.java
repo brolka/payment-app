@@ -34,9 +34,9 @@ public class AccountService {
     }
 
     @Transactional
-    public Account openAccount(Long userId, OpenAccountRequestDto request) {
+    public Account openAccount(Long userId, String currencyCode) {
         User user = userRepository.findById(userId).orElseThrow(() -> new UserNotFoundException());
-        Currency currency = currencyRepository.findById(request.currency()).orElseThrow(() -> new UnsupportedCurrencyException(request.currency()));
+        Currency currency = currencyRepository.findById(currencyCode).orElseThrow(() -> new UnsupportedCurrencyException(currencyCode));
         boolean accountAlreadyExists = accountRepository.existsByUserIdAndCurrencyCode(user.getId(), currency.getCode());
 
         if (accountAlreadyExists) {

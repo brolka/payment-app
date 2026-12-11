@@ -49,7 +49,7 @@ public class AccountControllerTest {
         OpenAccountRequestDto request = validRequest();
         Account account = account("PLN", ACCOUNT_NUMBER);
 
-        when(accountService.openAccount(42L, request)).thenReturn(account);
+        when(accountService.openAccount(42L, request.currency())).thenReturn(account);
 
         mockMvc.perform(post("/accounts")
                         .with(jwt().jwt(token -> token.subject("42")))
@@ -100,7 +100,7 @@ public class AccountControllerTest {
     void openAccountWithExistingAccountInCurrencyReturnsConflict() throws Exception {
         OpenAccountRequestDto request = new OpenAccountRequestDto("PLN");
 
-        when(accountService.openAccount(42L, request)).thenThrow(new AccountAlreadyExistsException("PLN"));
+        when(accountService.openAccount(42L, request.currency())).thenThrow(new AccountAlreadyExistsException("PLN"));
 
         mockMvc.perform(post("/accounts")
                         .with(jwt().jwt(token -> token.subject("42")))
@@ -117,7 +117,7 @@ public class AccountControllerTest {
     void openAccountWithUnsupportedCurrencyReturnsUnprocessableContent() throws Exception {
         OpenAccountRequestDto request = new OpenAccountRequestDto("SEK");
 
-        when(accountService.openAccount(42L, request)).thenThrow(new UnsupportedCurrencyException("SEK"));
+        when(accountService.openAccount(42L, request.currency())).thenThrow(new UnsupportedCurrencyException("SEK"));
 
         mockMvc.perform(post("/accounts")
                         .with(jwt().jwt(token -> token.subject("42")))
