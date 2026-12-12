@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -23,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Import(TestcontainersConfiguration.class)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 class AccountRepositoryTest {
-    
+
     @Autowired
     private AccountRepository accountRepository;
     @Autowired
@@ -35,7 +36,9 @@ class AccountRepositoryTest {
 
     private static final String ACCOUNT_NUMBER = "00000000000000000000000";
     private static final String OTHER_ACCOUNT_NUMBER = "00000000000000000000001";
+    private static final String OTHER_ACCOUNT_NUMBER_2 = "00000000000000000000002";
     private static final Instant CREATED_AT = Instant.parse("2026-11-22T20:45:00.00Z");
+    private static final Instant LATER_CREATED_AT = Instant.parse("2026-12-22T20:45:00.00Z");
     private static final String PASSWORD_HASH = "hash";
 
 
@@ -43,7 +46,6 @@ class AccountRepositoryTest {
     private Currency pln;
     private Currency eur;
 
-    
     @BeforeEach
     void setUp() {
         user = userRepository.saveAndFlush(new User("firstName", "lastName", "firstLastName@example.com", "+48000000001", PASSWORD_HASH, CREATED_AT));
@@ -74,7 +76,7 @@ class AccountRepositoryTest {
 
         assertThatThrownBy(() -> accountRepository.saveAndFlush(duplicate))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("accounts_account_number_key");
+                .hasMessageContaining("unique_accounts_account_number");
 
     }
 
@@ -85,6 +87,43 @@ class AccountRepositoryTest {
 
         assertThatThrownBy(() -> accountRepository.saveAndFlush(duplicate))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("accounts_user_id_currency_key");
+                .hasMessageContaining("unique_accounts_user_id_currency");
+    }
+
+    @Test
+    void findAllByUserIdReturnsOnlyAccountsOfGivenUser() {
+        Account account = new Account(ACCOUNT_NUMBER, CREATED_AT, user, pln);
+        Account otherAccount = new Account(OTHER_ACCOUNT_NUMBER, CREATED_AT, user, eur);
+        User otherUser = userRepository.saveAndFlush(new User("otherFirstName", "otherLastName", "otherFirstLastName@example.com", "+48000000002", PASSWORD_HASH, CREATED_AT));
+        Account otherUserAccount = new Account(OTHER_ACCOUNT_NUMBER_2, CREATED_AT, otherUser, pln);
+
+        accountRepository.saveAndFlush(account);
+        accountRepository.saveAndFlush(otherAccount);
+        accountRepository.saveAndFlush(otherUserAccount);
+
+        testEntityManager.clear();
+
+        List<Account> userAccounts = accountRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(user.getId());
+
+        assertThat(userAccounts)
+                .extracting(Account::getAccountNumber)
+                .containsExactly(ACCOUNT_NUMBER, OTHER_ACCOUNT_NUMBER);
+    }
+
+    @Test
+    void findAllByUserIdReturnsAccountsOrderedByCreatedAt() {
+        Account account = new Account(ACCOUNT_NUMBER, CREATED_AT, user, pln);
+        Account otherAccount = new Account(OTHER_ACCOUNT_NUMBER, LATER_CREATED_AT, user, eur);
+
+        accountRepository.saveAndFlush(otherAccount);
+        accountRepository.saveAndFlush(account);
+
+        testEntityManager.clear();
+
+        List<Account> userAccounts = accountRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(user.getId());
+
+        assertThat(userAccounts)
+                .extracting(Account::getAccountNumber)
+                .containsExactly(ACCOUNT_NUMBER, OTHER_ACCOUNT_NUMBER);
     }
 }

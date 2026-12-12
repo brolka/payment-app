@@ -2,7 +2,7 @@ package io.github.brolka.paymentapp.auth;
 
 import io.github.brolka.paymentapp.TestcontainersConfiguration;
 import io.github.brolka.paymentapp.user.RegisterRequestDto;
-import io.github.brolka.paymentapp.user.UserResponseDto;
+import io.github.brolka.paymentapp.user.RegisterResponseDto;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.json.JsonMapper;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -34,7 +35,7 @@ public class AuthFlowIntegrationTest {
         String password = "secret_password";
 
         // register
-        RegisterRequestDto registerRequest = new RegisterRequestDto("firstName", "lastName", email, "+48123456789", password);
+        RegisterRequestDto registerRequest = new RegisterRequestDto("firstName", "lastName", email, "+48123456789", password, null);
 
         MvcResult registerResult = mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -42,7 +43,9 @@ public class AuthFlowIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn();
 
-        UserResponseDto registeredUser = jsonMapper.readValue(registerResult.getResponse().getContentAsString(), UserResponseDto.class);
+        RegisterResponseDto registered = jsonMapper.readValue(registerResult.getResponse().getContentAsString(), RegisterResponseDto.class);
+
+        assertThat(registered.account().currency()).isEqualTo("PLN");
 
         // login
         LoginRequestDto loginRequest = new LoginRequestDto(email, password);
@@ -61,7 +64,7 @@ public class AuthFlowIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + loginResponse.accessToken()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.id").value(registeredUser.id()))
+                .andExpect(jsonPath("$.id").value(registered.user().id()))
                 .andExpect(jsonPath("$.firstName").value("firstName"))
                 .andExpect(jsonPath("$.lastName").value("lastName"))
                 .andExpect(jsonPath("$.email").value(email))

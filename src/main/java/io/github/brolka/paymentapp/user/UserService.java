@@ -1,5 +1,8 @@
 package io.github.brolka.paymentapp.user;
 
+import io.github.brolka.paymentapp.account.Account;
+import io.github.brolka.paymentapp.account.AccountProperties;
+import io.github.brolka.paymentapp.account.AccountService;
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.UserNotFoundException;
@@ -11,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Optional;
 
 @Service
 public class UserService {
@@ -19,15 +21,19 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
+    private final AccountProperties accountProperties;
+    private final AccountService accountService;
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, Clock clock) {
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, Clock clock, AccountService accountService, AccountProperties accountProperties) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
+        this.accountService = accountService;
+        this.accountProperties = accountProperties;
     }
 
     @Transactional
-    public User register(RegisterRequestDto request) {
+    public RegistrationResult register(RegisterRequestDto request) {
         if (userRepository.existsByEmail(request.email())) {
             throw new EmailAlreadyTakenException();
         }
@@ -46,8 +52,10 @@ public class UserService {
                 hashedPassword,
                 Instant.now(clock));
 
+        User savedUser;
+
         try {
-            return userRepository.saveAndFlush(user);
+             savedUser = userRepository.saveAndFlush(user);
 
         } catch (DataIntegrityViolationException exc) {
             if (exc.getCause() instanceof ConstraintViolationException cve) {
@@ -63,6 +71,11 @@ public class UserService {
             }
             throw exc;
         }
+
+        String currencyCode = request.currency() != null ? request.currency() : accountProperties.defaultCurrency();
+        Account savedAccount = accountService.openAccount(savedUser.getId(), currencyCode);
+
+        return new RegistrationResult(savedUser, savedAccount);
     }
 
     @Transactional(readOnly = true)

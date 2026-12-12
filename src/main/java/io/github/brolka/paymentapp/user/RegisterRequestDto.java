@@ -22,7 +22,9 @@ public record RegisterRequestDto(
         String phoneNumber,
         @NotBlank
         @Size(min = 8, max = 72)
-        String password
+        String password,
+        @Pattern(regexp = "[A-Z]{3}", message = "must be a 3-letter currency code, e.g. PLN")
+        String currency
 ) {}
 
 

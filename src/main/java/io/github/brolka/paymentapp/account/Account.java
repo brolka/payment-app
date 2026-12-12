@@ -15,7 +15,7 @@ public class Account {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 24)
+    @Column(nullable = false, unique = true, length = 28)
     private String accountNumber;
 
     @Enumerated(EnumType.STRING)

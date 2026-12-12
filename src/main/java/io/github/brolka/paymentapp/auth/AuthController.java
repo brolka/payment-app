@@ -1,9 +1,6 @@
 package io.github.brolka.paymentapp.auth;
 
-import io.github.brolka.paymentapp.user.RegisterRequestDto;
-import io.github.brolka.paymentapp.user.User;
-import io.github.brolka.paymentapp.user.UserResponseDto;
-import io.github.brolka.paymentapp.user.UserService;
+import io.github.brolka.paymentapp.user.*;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -22,10 +19,10 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public UserResponseDto register(@Valid @RequestBody RegisterRequestDto request) {
-        User user = userService.register(request);
+    public RegisterResponseDto register(@Valid @RequestBody RegisterRequestDto request) {
+        RegistrationResult registerResult = userService.register(request);
 
-        return UserResponseDto.from(user);
+        return RegisterResponseDto.from(registerResult.user(), registerResult.account());
     }
 
     @PostMapping("/login")

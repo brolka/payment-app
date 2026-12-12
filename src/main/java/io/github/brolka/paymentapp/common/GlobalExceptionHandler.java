@@ -1,7 +1,9 @@
 package io.github.brolka.paymentapp.common;
 
 
+import io.github.brolka.paymentapp.account.exception.AccountAlreadyExistsException;
 import io.github.brolka.paymentapp.auth.exception.InvalidCredentialsException;
+import io.github.brolka.paymentapp.currency.exception.UnsupportedCurrencyException;
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.UserNotFoundException;
@@ -40,8 +42,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, problemDetail, headers, status, request);
     }
 
-    @ExceptionHandler({EmailAlreadyTakenException.class, PhoneNumberAlreadyTakenException.class})
-    public ProblemDetail handleAlreadyTaken(RuntimeException ex) {
+    @ExceptionHandler({EmailAlreadyTakenException.class, PhoneNumberAlreadyTakenException.class, AccountAlreadyExistsException.class})
+    public ProblemDetail handleConflict(RuntimeException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
     }
 
@@ -75,5 +77,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(problemDetail.getStatus())
                 .header(HttpHeaders.WWW_AUTHENTICATE, wwwAuthenticate)
                 .body(problemDetail);
+    }
+
+    @ExceptionHandler(UnsupportedCurrencyException.class)
+    public ProblemDetail handleUnsupportedCurrency(UnsupportedCurrencyException exc) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, exc.getMessage());
     }
 }

@@ -1,0 +1,3 @@
+ALTER TABLE accounts RENAME CONSTRAINT accounts_account_number_key TO unique_accounts_account_number;
+ALTER TABLE accounts RENAME CONSTRAINT accounts_id_currency_key TO unique_accounts_id_currency;
+ALTER TABLE accounts RENAME CONSTRAINT accounts_user_id_currency_key TO unique_accounts_user_id_currency;
