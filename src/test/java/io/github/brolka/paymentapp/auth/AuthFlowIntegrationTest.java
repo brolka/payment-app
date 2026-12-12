@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.json.JsonMapper;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -43,6 +44,8 @@ public class AuthFlowIntegrationTest {
                 .andReturn();
 
         RegisterResponseDto registered = jsonMapper.readValue(registerResult.getResponse().getContentAsString(), RegisterResponseDto.class);
+
+        assertThat(registered.account().currency()).isEqualTo("PLN");
 
         // login
         LoginRequestDto loginRequest = new LoginRequestDto(email, password);

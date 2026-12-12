@@ -1,5 +1,6 @@
 package io.github.brolka.paymentapp.user;
 
+import io.github.brolka.paymentapp.account.Account;
 import io.github.brolka.paymentapp.account.AccountProperties;
 import io.github.brolka.paymentapp.account.AccountService;
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
@@ -14,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.SQLException;
 import java.time.Clock;
@@ -21,7 +23,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -30,6 +33,7 @@ import static org.mockito.Mockito.*;
 class UserServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-24T22:00:00Z");
+    private static final String ACCOUNT_NUMBER = "PL07109010140000000000000001";
     private Clock clock;
     private User user;
 
@@ -135,6 +139,37 @@ class UserServiceTest {
                 .isSameAs(originalException);
 
         verify(userRepository).saveAndFlush(any());
+    }
+
+    @Test
+    void registerWithCurrencyOpensAccountInRequestedCurrency() {
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 42L);
+            return saved;
+        });
+        Account account = mock(Account.class);
+        when(accountService.openAccount(42L, "EUR")).thenReturn(account);
+        RegisterRequestDto requestWithCurrency = new RegisterRequestDto("firstName", "lastName", "firstLastName@example.com", "+48123456789", "secretPassword", "EUR");
+
+        RegistrationResult registrationResult = userService.register(requestWithCurrency);
+
+        assertThat(registrationResult.account()).isSameAs(account);
+    }
+
+    @Test
+    void registerWithoutCurrencyOpensAccountInDefaultCurrency() {
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 42L);
+            return saved;
+        });
+        Account account = mock(Account.class);
+        when(accountService.openAccount(42L, "PLN")).thenReturn(account);
+
+        RegistrationResult registrationResult = userService.register(request);
+
+        assertThat(registrationResult.account()).isSameAs(account);
     }
 
     @Test

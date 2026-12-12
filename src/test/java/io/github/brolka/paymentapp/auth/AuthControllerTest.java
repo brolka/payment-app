@@ -171,7 +171,7 @@ class AuthControllerTest {
                 Arguments.of(new RegisterRequestDto("firstName", "lastName", email, "48123456789", password, null), "phoneNumber"),
                 Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(7), null), "password"),
                 Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(73), null), "password"),
-                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, "a".repeat(73), "pln"), "currency")
+                Arguments.of(new RegisterRequestDto("firstName", "lastName", email, phone, password, "pln"), "currency")
         );
     }
 
