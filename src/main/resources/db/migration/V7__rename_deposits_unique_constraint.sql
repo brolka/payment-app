@@ -1,0 +1,1 @@
+ALTER TABLE deposits RENAME CONSTRAINT deposits_account_id_idempotency_key_key TO unique_deposits_account_id_idempotency_key;
