@@ -2,8 +2,10 @@ package io.github.brolka.paymentapp.common;
 
 
 import io.github.brolka.paymentapp.account.exception.AccountAlreadyExistsException;
+import io.github.brolka.paymentapp.account.exception.AccountNotFoundException;
 import io.github.brolka.paymentapp.auth.exception.InvalidCredentialsException;
-import io.github.brolka.paymentapp.currency.exception.UnsupportedCurrencyException;
+import io.github.brolka.paymentapp.common.exception.BusinessRuleViolationException;
+import io.github.brolka.paymentapp.common.exception.IdempotencyKeyConflictException;
 import io.github.brolka.paymentapp.user.exception.EmailAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.PhoneNumberAlreadyTakenException;
 import io.github.brolka.paymentapp.user.exception.UserNotFoundException;
@@ -42,7 +44,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, problemDetail, headers, status, request);
     }
 
-    @ExceptionHandler({EmailAlreadyTakenException.class, PhoneNumberAlreadyTakenException.class, AccountAlreadyExistsException.class})
+    @ExceptionHandler({EmailAlreadyTakenException.class, PhoneNumberAlreadyTakenException.class, AccountAlreadyExistsException.class, IdempotencyKeyConflictException.class})
     public ProblemDetail handleConflict(RuntimeException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
     }
@@ -63,8 +65,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(problemDetail);
     }
 
-    @ExceptionHandler(UserNotFoundException.class)
-    public ProblemDetail handleUserNotFound(UserNotFoundException exc) {
+    @ExceptionHandler({UserNotFoundException.class, AccountNotFoundException.class})
+    public ProblemDetail handleNotFound(RuntimeException exc) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exc.getMessage());
     }
 
@@ -79,8 +81,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(problemDetail);
     }
 
-    @ExceptionHandler(UnsupportedCurrencyException.class)
-    public ProblemDetail handleUnsupportedCurrency(UnsupportedCurrencyException exc) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, exc.getMessage());
+    @ExceptionHandler(BusinessRuleViolationException.class)
+    public ProblemDetail handleBusinessViolation(BusinessRuleViolationException exc) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, exc.getMessage());
+        problemDetail.setProperty("errorCode", exc.getErrorCode());
+
+        return problemDetail;
     }
 }

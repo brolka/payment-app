@@ -1,5 +1,6 @@
 package io.github.brolka.paymentapp.account;
 
+import io.github.brolka.paymentapp.account.exception.*;
 import io.github.brolka.paymentapp.user.User;
 import io.github.brolka.paymentapp.currency.Currency;
 import jakarta.persistence.*;
@@ -66,10 +67,10 @@ public class Account {
 
     public void close() {
         if (this.status == AccountStatus.CLOSED) {
-            throw new IllegalStateException("Account is already closed.");
+            throw new AccountClosedException(accountNumber);
         }
         if (this.balance.compareTo(BigDecimal.ZERO) != 0) {
-            throw new IllegalStateException("Account balance must be 0 to close the account.");
+            throw new AccountBalanceNotZeroException(accountNumber);
         }
         this.status = AccountStatus.CLOSED;
     }
@@ -82,7 +83,7 @@ public class Account {
         validateAmount(amount);
 
         if (AccountStatus.ACTIVE != this.status) {
-            throw new IllegalStateException("Account is closed.");
+            throw new AccountClosedException(accountNumber);
         }
         this.balance = this.balance.add(amount);
     }
@@ -91,10 +92,10 @@ public class Account {
         validateAmount(amount);
 
         if (AccountStatus.ACTIVE != this.status) {
-            throw new IllegalStateException("Account is closed.");
+            throw new AccountClosedException(accountNumber);
         }
         if (this.balance.compareTo(amount) < 0) {
-            throw new IllegalStateException("Insufficient funds.");
+            throw new InsufficientFundsException(accountNumber);
         }
         this.balance = this.balance.subtract(amount);
     }
@@ -105,13 +106,13 @@ public class Account {
 
     public void changeDailyLimit(BigDecimal dailyLimit) {
         if (AccountStatus.ACTIVE != this.status) {
-            throw new IllegalStateException("Account is closed.");
+            throw new AccountClosedException(accountNumber);
         }
         if (dailyLimit.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("The new limit must be positive.");
+            throw new DailyLimitNotPositiveException(dailyLimit);
         }
         if (dailyLimit.compareTo(this.currency.getMaxDailyLimit()) > 0) {
-            throw new IllegalArgumentException("The maximum daily limit for "  + this.currency.getCode() + " is " + this.currency.getMaxDailyLimit().stripTrailingZeros().toPlainString());
+            throw new DailyLimitAboveMaximumException(this.currency.getCode(), this.currency.getMaxDailyLimit().stripTrailingZeros(), dailyLimit.stripTrailingZeros());
         }
         this.dailyLimit = dailyLimit;
     }
@@ -130,10 +131,10 @@ public class Account {
 
     private void validateAmount(BigDecimal amount) {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Amount must be positive.");
+            throw new AmountNotPositiveException(amount);
         }
         if (this.currency.getFractionDigits() < amount.stripTrailingZeros().scale()) {
-            throw new IllegalArgumentException("Amount can have at most " + this.currency.getFractionDigits() +  " decimal places for " + this.currency.getCode());
+            throw new TooManyDecimalPlacesException(this.currency.getFractionDigits(), this.currency.getCode(), amount);
         }
     }
 
