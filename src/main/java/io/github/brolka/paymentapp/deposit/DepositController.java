@@ -2,6 +2,7 @@ package io.github.brolka.paymentapp.deposit;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -17,12 +18,13 @@ public class DepositController {
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public DepositResponseDto deposit(@AuthenticationPrincipal Jwt jwt, @PathVariable String accountNumber, @RequestHeader("Idempotency-Key") String idempotencyKey, @Valid @RequestBody DepositRequestDto requestDto) {
+    public ResponseEntity<DepositResponseDto> deposit(@AuthenticationPrincipal Jwt jwt, @PathVariable String accountNumber, @RequestHeader("Idempotency-Key") String idempotencyKey, @Valid @RequestBody DepositRequestDto requestDto) {
         Long userId = Long.valueOf(jwt.getSubject());
 
-        Deposit deposit = depositService.deposit(idempotencyKey, userId, accountNumber, requestDto.amount());
+        DepositResult depositResult = depositService.deposit(idempotencyKey, userId, accountNumber, requestDto.amount());
+        DepositResponseDto depositResponse = DepositResponseDto.from(depositResult.deposit());
+        HttpStatus status = depositResult.newDeposit() ? HttpStatus.CREATED : HttpStatus.OK;
 
-        return DepositResponseDto.from(deposit);
+        return ResponseEntity.status(status).body(depositResponse);
     }
 }

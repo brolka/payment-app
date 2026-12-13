@@ -27,7 +27,7 @@ public class DepositService {
     }
 
     @Transactional
-    public Deposit deposit(String idempotencyKey, Long userId, String accountNumber, BigDecimal amount) {
+    public DepositResult deposit(String idempotencyKey, Long userId, String accountNumber, BigDecimal amount) {
         Account account = accountRepository.findForUpdateByAccountNumberAndUserId(accountNumber, userId).orElseThrow(() -> new AccountNotFoundException());
 
         Optional<Deposit> existingDepositOpt = depositRepository.findByAccountIdAndIdempotencyKey(account.getId(), idempotencyKey);
@@ -36,14 +36,15 @@ public class DepositService {
         if (existingDepositOpt.isPresent()) {
             Deposit existingDeposit = existingDepositOpt.get();
             if (requestHash.equals(existingDeposit.getRequestHash())) {
-                return existingDeposit;
+                return new DepositResult(existingDeposit, false);
             } else {
                 throw new IdempotencyKeyConflictException();
             }
         } else {
             account.credit(amount);
             Deposit deposit = new Deposit(account, amount, idempotencyKey, requestHash, Instant.now(clock));
-            return depositRepository.saveAndFlush(deposit);
+            depositRepository.saveAndFlush(deposit);
+            return new DepositResult(deposit, true);
         }
     }
 
