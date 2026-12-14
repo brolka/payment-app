@@ -1,8 +1,10 @@
 package io.github.brolka.paymentapp.currency.exception;
 
-public class UnsupportedCurrencyException extends RuntimeException {
+import io.github.brolka.paymentapp.common.exception.BusinessRuleViolationException;
 
-    public UnsupportedCurrencyException(String currency) {
-        super("Currency " + currency + " is not supported.");
+public class UnsupportedCurrencyException extends BusinessRuleViolationException {
+
+    public UnsupportedCurrencyException(String currencyCode) {
+        super("UNSUPPORTED_CURRENCY", "Currency " + currencyCode + " is not supported.");
     }
 }
