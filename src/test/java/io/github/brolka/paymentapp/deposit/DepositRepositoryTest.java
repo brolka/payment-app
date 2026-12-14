@@ -56,7 +56,7 @@ class DepositRepositoryTest {
     }
 
     @Test
-    void saveWithSameAccountAndIdempotencyKeyThrowsException() {
+    void saveWithSameAccountAndIdempotencyKeyThrowsThrowsDataIntegrityViolationException() {
         depositRepository.saveAndFlush(new Deposit(account, new BigDecimal("1000"), "key", REQUEST_HASH, CREATED_AT));
         Deposit duplicate = new Deposit(account, new BigDecimal("2000"), "key", REQUEST_HASH, CREATED_AT);
 
@@ -89,7 +89,7 @@ class DepositRepositoryTest {
 
     @Test
     void findByAccountIdAndIdempotencyKeyWithAnotherIdempotencyKeyReturnsEmpty() {
-        Deposit deposit = depositRepository.saveAndFlush(new Deposit(account, new BigDecimal("1000"), "key", REQUEST_HASH, CREATED_AT));
+        depositRepository.saveAndFlush(new Deposit(account, new BigDecimal("1000"), "key", REQUEST_HASH, CREATED_AT));
         testEntityManager.clear();
 
         Optional<Deposit> foundDeposit = depositRepository.findByAccountIdAndIdempotencyKey(account.getId(), "another_key");
