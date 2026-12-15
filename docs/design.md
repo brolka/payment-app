@@ -46,6 +46,7 @@ deposit money and send transfers to other users by phone number.
 - Changing profile data with verification and re-authentication
 - Changing a currency's max_daily_limit is done by a Flyway migration that also lowers account limits above the new maximum. A future admin endpoint would lock the currency row
   (SELECT... FOR UPDATE) so that limits changes and account updates are serialized
+- A separate public UUID (database id exposed in the API)
 
 ## Non-functional requirements
 - **Consistency**: a balance can never be negative; a transfer debits the sender and credits the receiver in one 
