@@ -13,9 +13,11 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -125,5 +127,41 @@ class AccountRepositoryTest {
         assertThat(userAccounts)
                 .extracting(Account::getAccountNumber)
                 .containsExactly(ACCOUNT_NUMBER, OTHER_ACCOUNT_NUMBER);
+    }
+
+    @Test
+    void findIdByUserIdAndCurrencyCodeReturnsAccountId() {
+        Account account = new Account(ACCOUNT_NUMBER, CREATED_AT, user, pln);
+
+        accountRepository.saveAndFlush(account);
+        testEntityManager.clear();
+
+        Optional<Long> accountId = accountRepository.findIdByUserIdAndCurrencyCode(user.getId(), "PLN");
+
+        assertThat(accountId).contains((account.getId()));
+    }
+
+    @Test
+    void findIdByUserIdAndCurrencyCodeWithOtherCurrencyCodeReturnsEmpty() {
+        Account account = new Account(ACCOUNT_NUMBER, CREATED_AT, user, pln);
+
+        accountRepository.saveAndFlush(account);
+        testEntityManager.clear();
+
+        Optional<Long> accountId = accountRepository.findIdByUserIdAndCurrencyCode(user.getId(), "EUR");
+
+        assertThat(accountId).isEmpty();
+    }
+
+    @Test
+    void findIdByUserIdAndCurrencyCodeWithOtherUserIdReturnsEmpty() {
+        Account account = new Account(ACCOUNT_NUMBER, CREATED_AT, user, pln);
+
+        accountRepository.saveAndFlush(account);
+        testEntityManager.clear();
+
+        Optional<Long> accountId = accountRepository.findIdByUserIdAndCurrencyCode(Long.MAX_VALUE, "PLN");
+
+        assertThat(accountId).isEmpty();
     }
 }
