@@ -5,7 +5,6 @@ import io.github.brolka.paymentapp.account.AccountRepository;
 import io.github.brolka.paymentapp.account.exception.AccountNotFoundException;
 import io.github.brolka.paymentapp.common.RequestHasher;
 import io.github.brolka.paymentapp.common.exception.IdempotencyKeyConflictException;
-import io.github.brolka.paymentapp.transfer.exception.DailyLimitExceededException;
 import io.github.brolka.paymentapp.transfer.exception.SameSenderAndReceiverException;
 import io.github.brolka.paymentapp.user.User;
 import io.github.brolka.paymentapp.user.UserRepository;
@@ -46,25 +45,17 @@ public class TransferService {
         String idempotencyKey = transferCommand.idempotencyKey();
         String transferTitle = transferCommand.title();
 
-        Long senderAccountId = accountRepository.findIdByUserIdAndCurrencyCode(senderId, transferCurrency).orElseThrow(() -> new AccountNotFoundException());
         User receiver = userRepository.findByPhoneNumber(receiverPhoneNumber).orElseThrow(() -> new UserNotFoundException());
-        Long receiverAccountId = accountRepository.findIdByUserIdAndCurrencyCode(receiver.getId(), transferCurrency).orElseThrow(() -> new AccountNotFoundException());
-
         if (senderId.equals(receiver.getId())) {
             throw new SameSenderAndReceiverException();
         }
 
-        Account senderAccount;
-        Account receiverAccount;
-        boolean senderAccountIdWithHigherId = senderAccountId > receiverAccountId;
+        Long senderAccountId = accountRepository.findIdByUserIdAndCurrencyCode(senderId, transferCurrency).orElseThrow(() -> new AccountNotFoundException());
+        Long receiverAccountId = accountRepository.findIdByUserIdAndCurrencyCode(receiver.getId(), transferCurrency).orElseThrow(() -> new AccountNotFoundException());
 
-        if (senderAccountIdWithHigherId) {
-            receiverAccount = accountRepository.findForUpdateById(receiverAccountId).orElseThrow(() -> new AccountNotFoundException());
-            senderAccount = accountRepository.findForUpdateById(senderAccountId).orElseThrow(() -> new AccountNotFoundException());
-        } else {
-            senderAccount = accountRepository.findForUpdateById(senderAccountId).orElseThrow(() -> new AccountNotFoundException());
-            receiverAccount = accountRepository.findForUpdateById(receiverAccountId).orElseThrow(() -> new AccountNotFoundException());
-        }
+        LockedAccounts lockedAccounts = lockAccountsInIdOrder(senderAccountId, receiverAccountId);
+        Account senderAccount = lockedAccounts.senderAccount();
+        Account receiverAccount = lockedAccounts.receiverAccount();
 
         Optional<Transfer> existingTransferOpt = transferRepository.findBySenderAccountIdAndIdempotencyKey(senderAccountId, idempotencyKey);
         String hashedRequest = RequestHasher.hashFields(receiverPhoneNumber, transferAmount.stripTrailingZeros().toPlainString(), transferTitle);
@@ -78,16 +69,8 @@ public class TransferService {
             }
         }
 
-        ZoneId zone = transferProperties.timeZone();
-        LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
-        Instant startOfToday = today.atStartOfDay(zone).toInstant();
-        Instant startOfTomorrow = today.plusDays(1).atStartOfDay(zone).toInstant();
-
-        BigDecimal sentToday = transferRepository.sumAmountBySenderAccountIdAndCreatedAtBetween(senderAccountId, startOfToday, startOfTomorrow);
-
-        if ((sentToday.add(transferAmount)).compareTo(senderAccount.getDailyLimit()) > 0) {
-            throw new DailyLimitExceededException(senderAccount.getDailyLimit(), transferCurrency, sentToday, transferAmount);
-        }
+        BigDecimal sentToday = amountSentToday(senderAccountId);
+        senderAccount.checkRemainingDailyLimit(sentToday, transferAmount);
 
         senderAccount.debit(transferAmount);
         receiverAccount.credit(transferAmount);
@@ -97,4 +80,32 @@ public class TransferService {
 
         return new TransferResult(transfer, true);
     }
+
+    private LockedAccounts lockAccountsInIdOrder(Long senderAccountId, Long receiverAccountId) {
+        if (senderAccountId < receiverAccountId) {
+            Account senderAccount = lockAccount(senderAccountId);
+            Account receiverAccount = lockAccount(receiverAccountId);
+            return new LockedAccounts(senderAccount, receiverAccount);
+        }
+        Account receiverAccount = lockAccount(receiverAccountId);
+        Account senderAccount = lockAccount(senderAccountId);
+        return new LockedAccounts(senderAccount, receiverAccount);
+    }
+
+    private Account lockAccount(Long accountId) {
+        return accountRepository.findForUpdateById(accountId).orElseThrow(() -> new IllegalStateException("Account " + accountId + " not found while locking, but its id was just resolved."));
+    }
+
+    private record LockedAccounts(Account senderAccount, Account receiverAccount) {
+    }
+
+    private BigDecimal amountSentToday(Long senderAccountId) {
+        ZoneId zone = transferProperties.timeZone();
+        LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
+        Instant startOfToday = today.atStartOfDay(zone).toInstant();
+        Instant startOfTomorrow = today.plusDays(1).atStartOfDay(zone).toInstant();
+
+        return transferRepository.sumAmountBySenderAccountIdAndCreatedAtBetween(senderAccountId, startOfToday, startOfTomorrow);
+    }
+
 }

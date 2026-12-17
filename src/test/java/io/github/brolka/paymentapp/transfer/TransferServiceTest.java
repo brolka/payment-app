@@ -6,7 +6,7 @@ import io.github.brolka.paymentapp.account.exception.AccountNotFoundException;
 import io.github.brolka.paymentapp.common.RequestHasher;
 import io.github.brolka.paymentapp.common.exception.IdempotencyKeyConflictException;
 import io.github.brolka.paymentapp.currency.Currency;
-import io.github.brolka.paymentapp.transfer.exception.DailyLimitExceededException;
+import io.github.brolka.paymentapp.account.exception.DailyLimitExceededException;
 import io.github.brolka.paymentapp.transfer.exception.SameSenderAndReceiverException;
 import io.github.brolka.paymentapp.user.User;
 import io.github.brolka.paymentapp.user.UserRepository;
@@ -115,6 +115,7 @@ public class TransferServiceTest {
 
     @Test
     void sendTransferWithoutSenderAccountInRequestCurrencyThrowsAccountNotFoundException() {
+        when(userRepository.findByPhoneNumber(receiverPhoneNumber)).thenReturn(Optional.of(receiver));
         when(accountRepository.findIdByUserIdAndCurrencyCode(sender.getId(), "PLN")).thenReturn(Optional.empty());
 
         TransferCommand transferCommand = new TransferCommand(sender.getId(), "key", receiverPhoneNumber, new BigDecimal("2000"), "PLN", "");
@@ -123,13 +124,12 @@ public class TransferServiceTest {
                 .isInstanceOf(AccountNotFoundException.class)
                 .hasMessage("Account not found.");
 
-        verifyNoInteractions(userRepository, transferRepository);
+        verifyNoInteractions(transferRepository);
         verify(accountRepository, never()).findForUpdateById(any());
     }
 
     @Test
     void sendTransferToNonExistentReceiverThrowsUserNotFoundException() {
-        when(accountRepository.findIdByUserIdAndCurrencyCode(sender.getId(), "PLN")).thenReturn(Optional.of(senderAccountId));
         when(userRepository.findByPhoneNumber(receiverPhoneNumber)).thenReturn(Optional.empty());
 
         TransferCommand transferCommand = new TransferCommand(sender.getId(), "key", receiverPhoneNumber, new BigDecimal("2000"), "PLN", "");
@@ -138,8 +138,7 @@ public class TransferServiceTest {
                 .isInstanceOf(UserNotFoundException.class)
                 .hasMessage("User not found.");
 
-        verifyNoInteractions(transferRepository);
-        verify(accountRepository, never()).findForUpdateById(any());
+        verifyNoInteractions(transferRepository, accountRepository);
     }
 
     @Test
@@ -160,7 +159,6 @@ public class TransferServiceTest {
 
     @Test
     void sendTransferToOwnAccountThrowsSameSenderAndReceiverException() {
-        when(accountRepository.findIdByUserIdAndCurrencyCode(sender.getId(), "PLN")).thenReturn(Optional.of(senderAccountId));
         when(userRepository.findByPhoneNumber(receiverPhoneNumber)).thenReturn(Optional.of(sender));
 
         TransferCommand transferCommand = new TransferCommand(sender.getId(), "key", receiverPhoneNumber, new BigDecimal("2000"), "PLN", "");
@@ -169,8 +167,7 @@ public class TransferServiceTest {
                 .isInstanceOf(SameSenderAndReceiverException.class)
                 .hasMessage("A transfer cannot be sent to your own account.");
 
-        verifyNoInteractions(transferRepository);
-        verify(accountRepository, never()).findForUpdateById(any());
+        verifyNoInteractions(transferRepository, accountRepository);
     }
 
     @Test

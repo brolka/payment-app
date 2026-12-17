@@ -10,8 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.Instant;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -229,6 +228,20 @@ class AccountTest {
                 .isInstanceOf(DailyLimitNotPositiveException.class)
                 .hasFieldOrPropertyWithValue("errorCode", "DAILY_LIMIT_NOT_POSITIVE")
                 .hasMessage("Daily limit must be positive, but was 0.");
+    }
+
+    @Test
+    void checkRemainingDailyLimitExceededByOneCentThrowsException() {
+        assertThatThrownBy(() -> account.checkRemainingDailyLimit(new BigDecimal("18000"), new BigDecimal("2000.01")))
+                .isInstanceOf(DailyLimitExceededException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "DAILY_LIMIT_EXCEEDED")
+                .hasMessage("Daily limit of 20000 PLN exceeded: 18000 PLN already sent today, requested 2000.01 PLN.");
+    }
+
+    @Test
+    void checkRemainingDailyLimitReachedExactlyIsAccepted() {
+        assertThatCode(() -> account.checkRemainingDailyLimit(new BigDecimal("18000"), new BigDecimal("2000")))
+                .doesNotThrowAnyException();
     }
 
 }

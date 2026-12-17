@@ -1,4 +1,4 @@
-package io.github.brolka.paymentapp.transfer.exception;
+package io.github.brolka.paymentapp.account.exception;
 
 import io.github.brolka.paymentapp.common.exception.BusinessRuleViolationException;
 
