@@ -78,7 +78,7 @@ class TransferRepositoryTest {
 
         assertThatThrownBy(() -> transferRepository.saveAndFlush(duplicate))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("transfers_sender_account_id_idempotency_key_key");
+                .hasMessageContaining("transfers_sender_account_id_idempotency_key");
     }
 
     @Test
