@@ -20,4 +20,13 @@ public final class RequestHasher {
             throw new IllegalStateException("SHA-256 is not available", e);
         }
     }
+
+    public static String hashFields(String... fields) {
+        StringBuilder canonical = new StringBuilder();
+        for (String field : fields) {
+            String value = field == null ? "" : field;
+            canonical.append(value.length()).append(':').append(value).append(';');
+        }
+        return sha256(canonical.toString());
+    }
 }

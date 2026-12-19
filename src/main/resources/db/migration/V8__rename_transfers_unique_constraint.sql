@@ -1,0 +1,1 @@
+ALTER TABLE transfers RENAME CONSTRAINT transfers_sender_account_id_idempotency_key_key TO unique_transfers_sender_account_id_idempotency_key;

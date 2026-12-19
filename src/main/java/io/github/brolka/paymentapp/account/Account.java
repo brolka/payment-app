@@ -1,15 +1,15 @@
 package io.github.brolka.paymentapp.account;
 
 import io.github.brolka.paymentapp.account.exception.*;
-import io.github.brolka.paymentapp.user.User;
 import io.github.brolka.paymentapp.currency.Currency;
+import io.github.brolka.paymentapp.user.User;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
-@Table(name="accounts")
+@Table(name = "accounts")
 public class Account {
 
     @Id
@@ -135,6 +135,12 @@ public class Account {
         }
         if (this.currency.getFractionDigits() < amount.stripTrailingZeros().scale()) {
             throw new TooManyDecimalPlacesException(this.currency.getFractionDigits(), this.currency.getCode(), amount);
+        }
+    }
+
+    public void checkRemainingDailyLimit(BigDecimal sentToday, BigDecimal transferAmount) {
+        if (sentToday.add(transferAmount).compareTo(getDailyLimit()) > 0) {
+            throw new DailyLimitExceededException(getDailyLimit(), getCurrency().getCode(), sentToday, transferAmount);
         }
     }
 
