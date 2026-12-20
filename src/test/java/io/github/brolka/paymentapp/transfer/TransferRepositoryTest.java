@@ -15,6 +15,9 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -217,5 +220,98 @@ class TransferRepositoryTest {
     private void saveTwoTransfers() {
         transferRepository.saveAndFlush(new Transfer(senderAccount, receiverAccount, new BigDecimal("100"), "", "firstKey", REQUEST_HASH, FIRST_CREATED_AT));
         transferRepository.saveAndFlush(new Transfer(senderAccount, receiverAccount, new BigDecimal("200"), "", "secondKey", OTHER_REQUEST_HASH, SECOND_CREATED_AT));
+    }
+
+    @Test
+    void findHistoryByUserIdReturnsSentTransfers() {
+        transferRepository.saveAndFlush(new Transfer(senderAccount, receiverAccount, new BigDecimal("100"), "", "firstKey", REQUEST_HASH, CREATED_AT));
+        testEntityManager.clear();
+
+        Pageable pageable = PageRequest.of(0, 4);
+        Page<Transfer> transfers = transferRepository.findHistoryByUserId(sender.getId(), pageable);
+
+        assertThat(transfers.getTotalElements()).isEqualTo(1);
+        assertThat(transfers.getContent()).extracting(transfer -> transfer.getSenderAccount().getId()).containsOnly(senderAccount.getId());
+    }
+
+    @Test
+    void findHistoryByUserIdReturnsReceivedTransfers() {
+        transferRepository.saveAndFlush(new Transfer(receiverAccount, senderAccount, new BigDecimal("100"), "", "firstKey", REQUEST_HASH, CREATED_AT));
+        testEntityManager.clear();
+
+        Pageable pageable = PageRequest.of(0, 4);
+        Page<Transfer> transfers = transferRepository.findHistoryByUserId(sender.getId(), pageable);
+
+        assertThat(transfers.getTotalElements()).isEqualTo(1);
+        assertThat(transfers.getContent()).extracting(transfer -> transfer.getReceiverAccount().getId()).containsOnly(senderAccount.getId());
+    }
+
+    @Test
+    void findHistoryByUserIdExcludesTransfersFromOtherUsers() {
+        transferRepository.saveAndFlush(new Transfer(receiverAccount, senderAccount, new BigDecimal("100"), "", "firstKey", REQUEST_HASH, CREATED_AT));
+
+        User otherUser = userRepository.saveAndFlush(new User("otherName", "otherName", "other@example.com", "+48000000005", PASSWORD_HASH, CREATED_AT));
+        Account otherAccount = accountRepository.saveAndFlush(new Account(OTHER_SENDER_ACCOUNT_NUMBER, CREATED_AT, otherUser, pln));
+        transferRepository.saveAndFlush(new Transfer(otherAccount, receiverAccount, new BigDecimal("100"), "", "firstKey", REQUEST_HASH, CREATED_AT));
+        testEntityManager.clear();
+
+        Pageable pageable = PageRequest.of(0, 4);
+        Page<Transfer> transfers = transferRepository.findHistoryByUserId(sender.getId(), pageable);
+
+        assertThat(transfers.getTotalElements()).isEqualTo(1);
+        assertThat(transfers.getContent()).extracting(transfer -> transfer.getReceiverAccount().getId()).containsOnly(senderAccount.getId());
+    }
+
+    @Test
+    void findHistoryByUserIdReturnsTransfersInDescendingOrderByCreatedAt() {
+        transferRepository.saveAndFlush(new Transfer(receiverAccount, senderAccount, new BigDecimal("100"), "", "firstKey", REQUEST_HASH, CREATED_AT));
+        transferRepository.saveAndFlush(new Transfer(senderAccount, receiverAccount, new BigDecimal("200"), "", "firstKey", REQUEST_HASH, FIRST_CREATED_AT));
+        transferRepository.saveAndFlush(new Transfer(senderAccount, receiverAccount, new BigDecimal("300"), "", "otherKey", REQUEST_HASH, SECOND_CREATED_AT));
+        testEntityManager.clear();
+
+        Pageable pageable = PageRequest.of(0, 10);
+        Page<Transfer> transfers = transferRepository.findHistoryByUserId(sender.getId(), pageable);
+
+        assertThat(transfers.getContent()).hasSize(3);
+        assertThat(transfers.getContent()).extracting(transfer -> transfer.getCreatedAt()).containsExactly(CREATED_AT, SECOND_CREATED_AT, FIRST_CREATED_AT);
+    }
+
+    @Test
+    void findHistoryByUserIdReturnsTransfersInDescendingOrderByIdWhenCreatedAtIsEqual() {
+        Transfer first = transferRepository.saveAndFlush(new Transfer(receiverAccount, senderAccount, new BigDecimal("100"), "", "firstKey", REQUEST_HASH, CREATED_AT));
+        Transfer second = transferRepository.saveAndFlush(new Transfer(senderAccount, receiverAccount, new BigDecimal("200"), "", "firstKey", REQUEST_HASH, CREATED_AT));
+        Transfer third = transferRepository.saveAndFlush(new Transfer(senderAccount, receiverAccount, new BigDecimal("300"), "", "otherKey", REQUEST_HASH, CREATED_AT));
+        testEntityManager.clear();
+
+        Pageable pageable = PageRequest.of(0, 10);
+        Page<Transfer> transfers = transferRepository.findHistoryByUserId(sender.getId(), pageable);
+
+        assertThat(transfers.getContent()).hasSize(3);
+        assertThat(transfers.getContent()).extracting(transfer -> transfer.getId()).containsExactly(third.getId(), second.getId(), first.getId());
+    }
+
+    @Test
+    void findHistoryByUserIdReturnsRequestedPageWithTotals() {
+        Transfer first = transferRepository.saveAndFlush(new Transfer(receiverAccount, senderAccount, new BigDecimal("100"), "", "firstKey", REQUEST_HASH, CREATED_AT));
+        Transfer second = transferRepository.saveAndFlush(new Transfer(senderAccount, receiverAccount, new BigDecimal("200"), "", "firstKey", REQUEST_HASH, CREATED_AT));
+        Transfer third = transferRepository.saveAndFlush(new Transfer(senderAccount, receiverAccount, new BigDecimal("300"), "", "otherKey", REQUEST_HASH, CREATED_AT));
+        testEntityManager.clear();
+
+        Pageable pageable = PageRequest.of(0, 2);
+        Page<Transfer> transfers = transferRepository.findHistoryByUserId(sender.getId(), pageable);
+
+        assertThat(transfers.getTotalPages()).isEqualTo(2);
+        assertThat(transfers.getTotalElements()).isEqualTo(3);
+        assertThat(transfers.getContent()).hasSize(2);
+        assertThat(transfers.getContent()).extracting(transfer -> transfer.getId()).containsExactly(third.getId(), second.getId());
+    }
+
+    @Test
+    void findHistoryByUserIdForUserWithoutTransfersReturnsEmptyPage() {
+        Pageable pageable = PageRequest.of(0, 10);
+        Page<Transfer> transfers = transferRepository.findHistoryByUserId(sender.getId(), pageable);
+
+        assertThat(transfers.getContent()).isEmpty();
+        assertThat(transfers.getTotalElements()).isEqualTo(0);
     }
 }
