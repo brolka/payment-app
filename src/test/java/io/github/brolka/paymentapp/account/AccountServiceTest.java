@@ -1,6 +1,7 @@
 package io.github.brolka.paymentapp.account;
 
 import io.github.brolka.paymentapp.account.exception.AccountAlreadyExistsException;
+import io.github.brolka.paymentapp.account.exception.AccountNotFoundException;
 import io.github.brolka.paymentapp.currency.Currency;
 import io.github.brolka.paymentapp.currency.CurrencyRepository;
 import io.github.brolka.paymentapp.currency.exception.UnsupportedCurrencyException;
@@ -155,5 +156,25 @@ public class AccountServiceTest {
 
         assertThatThrownBy(() -> accountService.openAccount(42L,"PLN"))
                 .isSameAs(exc);
+    }
+
+    @Test
+    void closeAccountSetsStatusToClosedAndReturnsAccount() {
+        Account account = new Account(ACCOUNT_NUMBER, NOW, user, currency);
+        when(accountRepository.findForUpdateByAccountNumberAndUserId(ACCOUNT_NUMBER, user.getId())).thenReturn(Optional.of(account));
+
+        Account closedAccount = accountService.closeAccount(user.getId(), ACCOUNT_NUMBER);
+
+        assertThat(closedAccount).isSameAs(account);
+        assertThat(closedAccount.getStatus()).isEqualTo(AccountStatus.CLOSED);
+    }
+
+    @Test
+    void closeAccountWithNonExistentAccountThrowsAccountNotFoundException() {
+        when(accountRepository.findForUpdateByAccountNumberAndUserId(ACCOUNT_NUMBER, user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> accountService.closeAccount(user.getId(), ACCOUNT_NUMBER))
+                .isInstanceOf(AccountNotFoundException.class)
+                .hasMessage("Account not found.");
     }
 }
