@@ -2,6 +2,7 @@ package io.github.brolka.paymentapp.account;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -35,5 +36,13 @@ public class AccountController {
         return accounts.stream()
                 .map(AccountResponseDto::from)
                 .toList();
+    }
+
+    @PostMapping("/{accountNumber}/close")
+    public AccountResponseDto closeAccount(@AuthenticationPrincipal Jwt jwt, @PathVariable String accountNumber) {
+        Long userId = Long.valueOf(jwt.getSubject());
+        Account account = accountService.closeAccount(userId, accountNumber);
+
+        return AccountResponseDto.from(account);
     }
 }

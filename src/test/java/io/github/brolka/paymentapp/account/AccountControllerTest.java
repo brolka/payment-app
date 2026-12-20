@@ -1,6 +1,9 @@
 package io.github.brolka.paymentapp.account;
 
 import io.github.brolka.paymentapp.account.exception.AccountAlreadyExistsException;
+import io.github.brolka.paymentapp.account.exception.AccountBalanceNotZeroException;
+import io.github.brolka.paymentapp.account.exception.AccountClosedException;
+import io.github.brolka.paymentapp.account.exception.AccountNotFoundException;
 import io.github.brolka.paymentapp.config.SecurityConfig;
 import io.github.brolka.paymentapp.currency.Currency;
 import io.github.brolka.paymentapp.currency.exception.UnsupportedCurrencyException;
@@ -166,6 +169,57 @@ public class AccountControllerTest {
                 .andExpect(jsonPath("$.detail").value("Authentication is required to access this resource."));
 
         verifyNoInteractions(accountService);
+    }
+
+    @Test
+    void closeAccountReturnsOk() throws Exception {
+        Account account = account("PLN", ACCOUNT_NUMBER);
+        account.close();
+        when(accountService.closeAccount(42L, ACCOUNT_NUMBER)).thenReturn(account);
+
+        mockMvc.perform(post("/accounts/{accountNumber}/close", ACCOUNT_NUMBER)
+                .with(jwt().jwt(token -> token.subject("42"))))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.accountNumber").value(ACCOUNT_NUMBER));
+    }
+
+    @Test
+    void closeAccountWithNonExistentAccountReturnsNotFound() throws Exception {
+        when(accountService.closeAccount(42L, ACCOUNT_NUMBER)).thenThrow(new AccountNotFoundException());
+
+        mockMvc.perform(post("/accounts/{accountNumber}/close", ACCOUNT_NUMBER)
+                        .with(jwt().jwt(token -> token.subject("42"))))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.detail").value("Account not found."));
+    }
+
+    @Test
+    void closeAccountWithoutTokenReturnsUnauthorized() throws Exception {
+        mockMvc.perform(post("/accounts/{accountNumber}/close", ACCOUNT_NUMBER))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("Authentication is required to access this resource."));
+
+        verifyNoInteractions(accountService);
+    }
+
+    @Test
+    void closeAccountWithNonZeroBalanceReturnsUnprocessableContent() throws Exception {
+        when(accountService.closeAccount(42L, ACCOUNT_NUMBER)).thenThrow(new AccountBalanceNotZeroException(ACCOUNT_NUMBER));
+
+        mockMvc.perform(post("/accounts/{accountNumber}/close", ACCOUNT_NUMBER)
+                        .with(jwt().jwt(token -> token.subject("42"))))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.detail").value("Account " + ACCOUNT_NUMBER + " has a non-zero balance and cannot be closed."))
+                .andExpect(jsonPath("$.errorCode").value("ACCOUNT_BALANCE_NOT_ZERO"));
     }
 
     private OpenAccountRequestDto validRequest() {

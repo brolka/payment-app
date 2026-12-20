@@ -1,6 +1,7 @@
 package io.github.brolka.paymentapp.account;
 
 import io.github.brolka.paymentapp.account.exception.AccountAlreadyExistsException;
+import io.github.brolka.paymentapp.account.exception.AccountNotFoundException;
 import io.github.brolka.paymentapp.currency.Currency;
 import io.github.brolka.paymentapp.currency.CurrencyRepository;
 import io.github.brolka.paymentapp.currency.exception.UnsupportedCurrencyException;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class AccountService {
@@ -65,5 +67,14 @@ public class AccountService {
     @Transactional(readOnly = true)
     public List<Account> getUserAccounts(Long userId) {
         return accountRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId);
+    }
+
+    @Transactional
+    public Account closeAccount(Long userId, String accountNumber) {
+        Account account = accountRepository.findForUpdateByAccountNumberAndUserId(accountNumber, userId).orElseThrow(() -> new AccountNotFoundException());
+
+        account.close();
+
+        return account;
     }
 }
