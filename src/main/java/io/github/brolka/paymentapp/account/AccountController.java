@@ -1,5 +1,6 @@
 package io.github.brolka.paymentapp.account;
 
+import io.github.brolka.paymentapp.account.exception.ChangeDailyLimitRequestDto;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,6 +43,15 @@ public class AccountController {
     public AccountResponseDto closeAccount(@AuthenticationPrincipal Jwt jwt, @PathVariable String accountNumber) {
         Long userId = Long.valueOf(jwt.getSubject());
         Account account = accountService.closeAccount(userId, accountNumber);
+
+        return AccountResponseDto.from(account);
+    }
+
+    @PatchMapping("/{accountNumber}")
+    public AccountResponseDto changeDailyLimit(@AuthenticationPrincipal Jwt jwt, @PathVariable String accountNumber, @Valid @RequestBody ChangeDailyLimitRequestDto requestDto) {
+        Long userId = Long.valueOf(jwt.getSubject());
+
+        Account account = accountService.changeDailyLimit(userId, accountNumber, requestDto.dailyLimit());
 
         return AccountResponseDto.from(account);
     }

@@ -177,4 +177,25 @@ public class AccountServiceTest {
                 .isInstanceOf(AccountNotFoundException.class)
                 .hasMessage("Account not found.");
     }
+
+    @Test
+    void changeDailyLimitSetsNewLimit() {
+        Account account = new Account(ACCOUNT_NUMBER, NOW, user, currency);
+        when(accountRepository.findForUpdateByAccountNumberAndUserId(ACCOUNT_NUMBER, user.getId())).thenReturn(Optional.of(account));
+        when(currency.getMaxDailyLimit()).thenReturn(new BigDecimal("200000"));
+
+        Account accountWithNewLimit = accountService.changeDailyLimit(user.getId(), ACCOUNT_NUMBER, new BigDecimal("10000"));
+
+        assertThat(accountWithNewLimit.getDailyLimit()).isEqualByComparingTo("10000");
+        assertThat(accountWithNewLimit).isSameAs(account);
+    }
+
+    @Test
+    void changeDailyLimitWithNonExistentAccountThrowsAccountNotFoundException() {
+        when(accountRepository.findForUpdateByAccountNumberAndUserId(ACCOUNT_NUMBER, user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> accountService.changeDailyLimit(user.getId(), ACCOUNT_NUMBER, new BigDecimal("10000")))
+                .isInstanceOf(AccountNotFoundException.class)
+                .hasMessage("Account not found.");
+    }
 }

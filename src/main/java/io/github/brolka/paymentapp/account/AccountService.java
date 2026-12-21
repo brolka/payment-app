@@ -1,7 +1,9 @@
 package io.github.brolka.paymentapp.account;
 
 import io.github.brolka.paymentapp.account.exception.AccountAlreadyExistsException;
+import io.github.brolka.paymentapp.account.exception.AccountClosedException;
 import io.github.brolka.paymentapp.account.exception.AccountNotFoundException;
+import io.github.brolka.paymentapp.account.exception.DailyLimitAboveMaximumException;
 import io.github.brolka.paymentapp.currency.Currency;
 import io.github.brolka.paymentapp.currency.CurrencyRepository;
 import io.github.brolka.paymentapp.currency.exception.UnsupportedCurrencyException;
@@ -13,6 +15,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -74,6 +77,15 @@ public class AccountService {
         Account account = accountRepository.findForUpdateByAccountNumberAndUserId(accountNumber, userId).orElseThrow(() -> new AccountNotFoundException());
 
         account.close();
+
+        return account;
+    }
+
+    @Transactional
+    public Account changeDailyLimit(Long userId, String accountNumber, BigDecimal newDailyLimit) {
+        Account account = accountRepository.findForUpdateByAccountNumberAndUserId(accountNumber, userId).orElseThrow(() -> new AccountNotFoundException());
+
+        account.changeDailyLimit(newDailyLimit);
 
         return account;
     }
