@@ -41,7 +41,7 @@ public class TransferHistoryServiceTest {
 
         User sender = new User("senderFirstName", "senderLastName", "sender@example.com", "+48000000001", "hash", CREATED_AT);
         ReflectionTestUtils.setField(sender, "id", 1L);
-        User receiver = new User("receiverFirstName", "receiverLastname", "receiver@example.com", "+48000000002", "hash", CREATED_AT);
+        User receiver = new User("receiverFirstName", "receiverLastName", "receiver@example.com", "+48000000002", "hash", CREATED_AT);
         ReflectionTestUtils.setField(receiver, "id", 2L);
         Account senderAccount = new Account("00000000000000000000001", CREATED_AT, sender, currency);
         Account receiverAccount = new Account("00000000000000000000002", CREATED_AT, receiver, currency);
@@ -57,7 +57,7 @@ public class TransferHistoryServiceTest {
         TransferHistoryItemDto item = result.getContent().getFirst();
         assertThat(item.id()).isEqualTo(10L);
         assertThat(item.direction()).isEqualTo(TransferDirection.SENT);
-        assertThat(item.counterpartyFirstName()).isEqualTo("Jan");
+        assertThat(item.counterpartyFirstName()).isEqualTo("receiverFirstName");
         assertThat(result.getTotalElements()).isEqualTo(6);
         assertThat(result.getNumber()).isEqualTo(1);
     }
